@@ -393,4 +393,20 @@ const ro = new ResizeObserver(() => { layout(); buttons(); }); ro.observe($('sta
 document.fonts?.ready.then(() => { render(); kinds(); });
 if (!save.seen) { save.seen = true; keep(); $('dHelp').showModal(); }
 wake(); Account.init(game);
+
+/* ---------- nová verze ---------- */
+// Verzi přidává k adresám skriptů tools/build-site.sh, při spuštění z disku chybí a nic se nehlídá.
+// Stránka se stahuje mimo mezipaměť a tím se v ní rovnou obnoví, takže po klepnutí na Obnovit naběhne ta nová.
+const version = html => html.match(/game\.js\?v=(\w+)/)?.[1], mine = version(document.currentScript.src);
+let checked = 0;
+async function check() {
+  if (!mine || document.hidden || Date.now() - checked < 60e3) return;
+  checked = Date.now();
+  try {
+    const r = await fetch(location.href, { cache: 'no-cache' }), now = r.ok && version(await r.text());
+    if (now) $('fresh').hidden = now === mine;
+  } catch {} // bez připojení se zkusí příště
+}
+$('reload').onclick = () => location.reload();
+document.addEventListener('visibilitychange', check); addEventListener('pageshow', check); setInterval(check, 10 * 60e3); check();
 }

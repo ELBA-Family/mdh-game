@@ -15,6 +15,8 @@ Otevři `index.html` v prohlížeči. Hra nic neinstaluje ani nesestavuje.
 
 Změna sloučená do `main` se sama nasadí na testovací adresu. Do produkce ji dostaneš vydáním: [nový release](https://github.com/ELBA-Family/mdh-game/releases/new), nový tag (například `v1.0`) nad větví `main` a **Publish release**.
 
+Otevřená hra si novou verzi pozná sama (při spuštění, po návratu do ní a každých 10 minut) a nabídne tlačítko **Obnovit**.
+
 Zpět ke starší verzi se vrátíš tak, že u jejího releasu zapneš **Set as the latest release**.
 
 Nasazení dělá `.github/workflows/pages.yml`. V nastavení repozitáře musí být v části Pages jako zdroj zvolené **GitHub Actions**.
