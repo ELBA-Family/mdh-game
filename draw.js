@@ -4,9 +4,12 @@ const COL = [
   { name: 'modrá', acc: 'modré', base: '#2b7bf3', dark: '#1a4cb0', light: '#72b1ff' },
   { name: 'žlutá', acc: 'žluté', base: '#ffc31f', dark: '#d18a00', light: '#ffe37a' },
   { name: 'zelená', acc: 'zelené', base: '#17a567', dark: '#0b6e4b', light: '#5fd69a' },
+  { name: 'fialová', acc: 'fialové', base: '#8a3ffc', dark: '#5316b5', light: '#bd93ff' },
+  { name: 'růžová', acc: 'růžové', base: '#ff8fd0', dark: '#cf4a98', light: '#ffc9e9' },
   { name: 'neznámá', base: '#eceefa', dark: '#a9adcb', light: '#ffffff' }, // vozidlo s otazníkem
 ];
-const HIDE = 4;
+const HIDE = 6;
+const inkOn = c => c === HIDE ? '#23264a' : c === 2 ? '#3a2500' : c === 5 ? '#4a0a33' : '#fff'; // čitelné písmo na barvě vozidla
 const BODY = [[1.6, .72], [1.9, .78], [2.7, .82], [2.86, .82], [3.86, .84]]; // délka a šířka v polích
 const W = 400, H = 732, LANE = 142, BAY0 = 164, BAY1 = 284, LOT = { x: 46, y: 332, w: 308, h: 352 };
 const ROAD = { l: 23, r: 377, t: 308, b: 707 };
@@ -44,7 +47,7 @@ function drawCar(g, t, c, x, y, a, u, o = {}) {
   if (t === 1) { g.fillStyle = k.dark; for (const e of [-1, 1]) { rr(g, r0 + u * .04, e * (b - u * .16) - u * .025, r1 - r0 - u * .08, u * .05, u * .02); g.fill(); } }
   g.fillStyle = '#fff6c9'; for (const e of [-1, 1]) { rr(g, l - u * .07, e * b * .68 - u * .08, u * .07, u * .16, u * .03); g.fill(); }
   g.fillStyle = '#ff9b8f'; for (const e of [-1, 1]) { rr(g, -l, e * b * .68 - u * .07, u * .05, u * .14, u * .02); g.fill(); }
-  const ink = c === HIDE ? '#23264a' : c === 2 ? '#3a2500' : '#fff', mid = (r0 + r1) / 2;
+  const ink = inkOn(c), mid = (r0 + r1) / 2;
   if (o.fill !== undefined) { // sedadla na střeše se postupně plní
     const cap = Engine.TYPES[t].cap, rows = cap / 2, s = Math.min((r1 - r0) / rows, u * .7), q = Math.min(s * .4, u * .17);
     for (let i = 0; i < cap; i++) {
@@ -56,12 +59,46 @@ function drawCar(g, t, c, x, y, a, u, o = {}) {
     const s = u * .17, ax = r1 - u * .22; // šipka směru
     g.strokeStyle = ink; g.lineWidth = u * .115; g.lineCap = g.lineJoin = 'round';
     g.beginPath(); g.moveTo(ax - s * .55, -s); g.lineTo(ax + s * .45, 0); g.lineTo(ax - s * .55, s); g.stroke();
-    const nx = flat ? (r0 + ax - s) / 2 : r0 + u * .27;
+    if (o.tag) { g.save(); g.translate(r0 + u * .24, 0); g.rotate(-a); drawTag(g, u, o.tag); g.restore(); }
+    const nx = flat ? (r0 + (o.tag ? u * .5 : 0) + ax - s) / 2 : r0 + u * .27;
     g.translate(nx, 0); g.rotate(-a); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `900 ${u * (flat ? .52 : .42)}px Overpass,"Trebuchet MS",sans-serif`; g.fillText(c === HIDE ? '?' : Engine.TYPES[t].cap, 0, u * .045);
   }
   g.restore();
 }
+
+// Zámek nebo klíč na střeše. Druhá dvojice v levelu má tmavý štítek, aby se nepletla s první.
+function drawTag(g, u, { key, pair }) {
+  const ink = pair ? '#fff' : '#23264a';
+  g.save(); g.scale(u, u);
+  g.fillStyle = pair ? '#23264a' : '#fff'; g.beginPath(); g.arc(0, 0, .29, 0, 7); g.fill();
+  g.strokeStyle = ink; g.lineWidth = pair ? .035 : 0; if (pair) g.stroke();
+  g.fillStyle = ink; g.lineWidth = .065; g.lineCap = 'butt';
+  if (key) {
+    g.beginPath(); g.arc(-.1, 0, .09, 0, 7); g.stroke();
+    g.fillRect(-.02, -.035, .25, .07); g.fillRect(.07, 0, .055, .12); g.fillRect(.17, 0, .055, .12);
+  } else {
+    rr(g, -.15, -.03, .3, .21, .04); g.fill();
+    g.beginPath(); g.arc(0, -.05, .09, Math.PI, 0); g.lineTo(.09, 0); g.moveTo(-.09, -.05); g.lineTo(-.09, 0); g.stroke();
+  }
+  g.restore();
+}
+
+function drawWorks(g, cx, bw, n) { // stání v opravě, n: po kolika dalších vozidlech se otevře
+  const w = bw - 10, x = cx - w / 2, h = BAY1 - BAY0;
+  g.save(); rr(g, x, BAY0, w, h, 9); g.fillStyle = '#c98a4b'; g.fill(); g.clip();
+  g.fillStyle = '#a86c33'; for (let i = 0; i < 16; i++) { g.beginPath(); g.ellipse(x + (i * 37 + 9) % w, BAY0 + (i * 53 + 14) % h, 5 + i % 3 * 2, 3, i, 0, 7); g.fill(); }
+  g.restore();
+  for (const y of [BAY0 + 22, BAY1 - 30]) {
+    g.save(); g.fillStyle = '#23264a'; g.fillRect(x + 12, y, 5, 22); g.fillRect(x + w - 17, y, 5, 22);
+    rr(g, x + 4, y - 3, w - 8, 15, 4); g.fillStyle = '#fff'; g.fill(); g.clip();
+    g.fillStyle = '#e8383d'; for (let k = x - 10; k < x + w + 10; k += 22) { g.beginPath(); g.moveTo(k, y + 12); g.lineTo(k + 11, y + 12); g.lineTo(k + 20, y - 3); g.lineTo(k + 9, y - 3); g.fill(); }
+    g.restore();
+  }
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, slotMid, 17, 0, 7); g.fill();
+  g.fillStyle = '#23264a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 23px Overpass,"Trebuchet MS",sans-serif'; g.fillText(n, cx, slotMid + 2);
+}
+const slotMid = (BAY0 + BAY1) / 2;
 
 function drawCone(g, x, y, u, n) { // n: po kolika dalších vozidlech zmizí
   g.save(); g.translate(x, y); g.scale(u, u);

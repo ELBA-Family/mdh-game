@@ -30,7 +30,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   };
   for (const undos of [3, 2, 0, 1]) await play(undos);
   await p.click('#pick'); stars.push(await p.textContent('#total')); await shot(p, 'stars-levels');
-  starsOk = stars.join() === '1/1,2/2,3/3,2/3,Nasbíráno hvězdiček: 4 z 150'; console.log('hvězdičky:', starsOk, stars.join());
+  starsOk = stars.join() === '1/1,2/2,3/3,2/3,Nasbíráno hvězdiček: 4 z 300'; console.log('hvězdičky:', starsOk, stars.join());
   }
   if (!part || part === 'aids') {
     // kužely, otazníky a pomůcky
@@ -71,7 +71,24 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
     p = await open(calm, { ...base, level: 49, moves: sol[49].slice(0, 5), stars: full }); await p.click('#aids'); await p.click('#bay'); await idle(p); await shot(p, 'bays5'); check('páté stání', (await saved(p)).bay === 1);
     // opakovaná výhra přidá jednu hvězdičku
     p = await open(calm, { ...base, level: 1, moves: [], done: [1], stars: [null, 3] }); await win(p, sol[1]); check('opakovaná výhra', await p.textContent('#purse') === '4');
-    p = await open({ ...calm, viewport: { width: 340, height: 600 } }, { ...base, level: 49, moves: [], stars: Array(50).fill(3) }); await shot(p, 'narrow'); check('hlavička se vejde', await p.evaluate(() => document.querySelector('header').scrollWidth <= innerWidth));
+    p = await open({ ...calm, viewport: { width: 340, height: 600 } }, { ...base, level: 49, moves: [], stars: Array(LEVELS.length).fill(3) }); await shot(p, 'narrow'); check('hlavička se vejde', await p.evaluate(() => document.querySelector('header').scrollWidth <= innerWidth));
+    // zámek: zamčené vozidlo nevyjede, dokud neodjede klíč
+    const zi = 60, zl = E.load(LEVELS[zi]), [locked, key] = zl.locks[0], tapCar = id => p.locator(`#cars button[data-id="${id}"]`).click();
+    p = await open(calm, { ...base, level: zi, moves: [] }); await shot(p, 'locks'); await tapCar(locked);
+    check('zámek nepustí', /^Je zamčené/.test(await p.textContent('#msg')) && !(await saved(p)).moves.length && /zamčené/.test(await label(p, locked)) && /klíč/.test(await label(p, key))); await shot(p, 'lock-msg');
+    for (const id of sol[zi].slice(0, sol[zi].indexOf(key) + 1)) for (let k = 0; k < 100 && !await p.locator(`#cars button[data-id="${id}"]`).evaluate(b => b.hidden); k++) { await tapCar(id); await p.waitForTimeout(80); }
+    check('klíč odemkne', !/zamčené/.test(await label(p, locked)));
+    // stání v opravě: otevře se po daném počtu vozidel, i po obnovení stránky, a jde k němu koupit další
+    const oi = 80, [slot, need] = E.load(LEVELS[oi]).works[0];
+    p = await open(calm, { ...base, level: oi, moves: [], stars: full }); await shot(p, 'works');
+    for (const id of sol[oi].slice(0, need)) { check('ještě v opravě', !/opravené/.test(await p.textContent('#msg'))); for (let k = 0; k < 100 && !await p.locator(`#cars button[data-id="${id}"]`).evaluate(b => b.hidden); k++) { await tapCar(id); await p.waitForTimeout(80); } }
+    check('stání opravené', /opravené/.test(await p.textContent('#msg'))); await idle(p); await shot(p, 'works-open');
+    await p.reload(); check('postup po opravě drží', (await saved(p)).moves.length === need);
+    p = await open(calm, { ...base, level: oi, moves: [], stars: full }); await p.click('#aids'); await p.click('#bay'); await idle(p); await shot(p, 'works-bay');
+    // poslední level a zamíchání se vším najednou
+    p = await open(phone, { ...base, level: 99, moves: [], stars: Array(100).fill(3) }); await p.waitForTimeout(5500); await shot(p, 'l100'); await p.click('#aids'); await p.click('#mix'); await idle(p); await shot(p, 'l100-mix');
+    const l4 = E.load(LEVELS[99]); check('level 100 po zamíchání', await win(p, E.order(l4, E.replay(l4, (await saved(p)).moves))) === 'Všichni jsou odvezeni');
+    p = await open(phone, { ...base, level: 71, moves: sol[71].slice(0, 2) }); await p.waitForTimeout(500); await shot(p, 'l72'); await p.click('#pick'); await shot(p, 'levels72');
     aidsOk = checks.every(Boolean); console.log('překážky a pomůcky:', aidsOk, checks.filter(Boolean).length + '/' + checks.length);
   }
   // všechny levely, nejvýš 10 najednou
