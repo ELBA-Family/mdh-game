@@ -27,6 +27,22 @@ Nasazení dělá `.github/workflows/pages.yml`. V nastavení repozitáře musí 
 - Když jsou všechna stání obsazená a první v řadě nemá kam nastoupit, hráč prohrává.
 - Kužel zavazí, dokud z parkoviště nevyjede tolik vozidel, kolik je na něm napsáno. Pevný kužel by v těchto pravidlech nedával smysl: vozidlo, které na něj míří, by nikdy nevyjelo.
 - Vozidlo s otazníkem ukáže barvu, až bude mít volnou cestu.
+- Zamčené vozidlo vyjede, až hráč pošle vozidlo se stejným štítkem a klíčem.
+- Stání v opravě se otevře, až z parkoviště vyjede tolik vozidel, kolik je na něm napsáno.
+
+## Vlny levelů
+
+| Levely | Novinka |
+| --- | --- |
+| 1 až 30 | základní hra |
+| 31 až 50 | kužely a otazníky |
+| 51 až 60 | pátá barva (fialová) |
+| 61 až 70 | zámky a klíče |
+| 71 až 80 | šestá barva (růžová) |
+| 81 až 90 | stání v opravě |
+| 91 až 100 | všechno dohromady |
+
+Od levelu 51 má každá vlna deset levelů: první představí novinku, pátý a devátý jsou na oddech, desátý je nejtěžší. Obtížnost se měří tím, jak často vyhraje simulovaný hráč, který myslí dva až tři tahy dopředu. Cíl klesá z 85 % v levelu 51 na 2 % v levelu 100.
 
 ## Hvězdičky
 
@@ -52,10 +68,10 @@ K utracení je součet nejlepších výsledků všech levelů a jedna hvězdičk
 | Soubor | Obsah |
 | --- | --- |
 | `engine.js` | pravidla hry bez grafiky, druhy vozidel a jejich kapacity |
-| `levels.js` | 50 levelů (od 31 kužely, od 35 otazníky, od 39 obojí), vytváří je `tools/generate.js` |
+| `levels.js` | 100 levelů, vytváří je `tools/generate.js` |
 | `draw.js` | kreslení města, vozidel a lidí |
 | `game.js` | průběh hry, animace, zvuk a ovládání |
-| `tools/generate.js` | generátor levelů, přepíše `levels.js` a `tools/solutions.json` |
+| `tools/generate.js` | generátor levelů, přepíše `levels.js` a `tools/solutions.json`; `node tools/generate.js 51 100` přepočítá jen zadané levely |
 | `tools/build-site.sh` | složí web s produkční a testovací verzí |
 | `tools/test.js` | projde v prohlížeči všechny levely podle uložených řešení |
 
@@ -69,4 +85,4 @@ npx playwright install chromium
 npm test
 ```
 
-Části testu jdou pustit zvlášť i souběžně: `node tools/test.js /tmp/snimky ui`, stejně tak `aids`, `levels:1/2` a `levels:2/2`.
+Části testu jdou pustit zvlášť i souběžně: `node tools/test.js /tmp/snimky ui`, stejně tak `aids`, `levels:1/2` a `levels:2/2` (dílů může být i víc).
