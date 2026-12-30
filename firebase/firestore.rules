@@ -1,0 +1,38 @@
+rules_version = '2';
+// Pravidla databáze. Ve Firebase konzoli se vkládají do Firestore > Rules, otestuje je tools/test-account.js.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // env je "prod" nebo "test", aby se výsledky z testovací verze nedostaly do ostrého žebříčku
+    match /env/{env} {
+      function mine(uid) {
+        return env in ['prod', 'test'] && request.auth != null && request.auth.uid == uid;
+      }
+
+      // Žebříček: číst ho smí každý, zapisovat jen hráč svůj řádek.
+      match /players/{uid} {
+        function valid(p) {
+          return p.keys().hasOnly(['nick', 'stars', 'wins']) && p.keys().hasAll(['nick', 'stars', 'wins'])
+            && p.nick is string && p.nick.size() >= 2 && p.nick.size() <= 20
+            && p.nick == p.nick.trim() && p.nick.matches('^[^\\p{C}]+$')
+            && p.wins is int && p.wins >= 0 && p.wins <= 1000
+            && p.stars is int && p.stars >= p.wins && p.stars <= p.wins * 3;
+        }
+        allow get: if true;
+        allow list: if request.query.limit <= 50;
+        allow create, update: if mine(uid) && valid(request.resource.data);
+        allow delete: if mine(uid);
+      }
+
+      // Uložený postup: vidí ho jen hráč sám. stars má jednu číslici za každý level.
+      match /saves/{uid} {
+        function valid(s) {
+          return s.keys().hasOnly(['stars', 'extra', 'spent']) && s.keys().hasAll(['stars', 'extra', 'spent'])
+            && s.stars is string && s.stars.size() <= 1000 && s.stars.matches('^[0-3]*$')
+            && s.extra is int && s.extra >= 0 && s.spent is int && s.spent >= 0;
+        }
+        allow get, delete: if mine(uid);
+        allow create, update: if mine(uid) && valid(request.resource.data);
+      }
+    }
+  }
+}

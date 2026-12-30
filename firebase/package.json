@@ -1,0 +1,12 @@
+{
+  "name": "mdh-game-firebase",
+  "private": true,
+  "scripts": {
+    "test": "firebase emulators:exec --project demo-mhd \"node test.js\""
+  },
+  "devDependencies": {
+    "firebase": "13.5.1",
+    "firebase-tools": "16.0.1",
+    "playwright": "1.63.0"
+  }
+}

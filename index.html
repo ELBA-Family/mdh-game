@@ -9,6 +9,7 @@
 <style>
 :root{color-scheme:light;--ink:#23264a;--paper:#fff;--go:#ff5a36;--line:#d9dcf0}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:#8fcb6b;color:var(--ink);font:600 16px/1.45 Overpass,"Trebuchet MS",sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
@@ -63,6 +64,27 @@ ol{margin:0;padding-left:22px}li{margin-bottom:7px}
 header #aids{display:flex;align-items:center;gap:5px;font-weight:800}
 header .st{fill:#ffc93c;stroke:none}
 #purse,#mixC,#bayC{padding-top:3px;line-height:1}
+#lvBoard{width:100%;min-height:48px;border-radius:12px;background:#ffc93c;font-weight:800;padding-top:4px}
+#boardT{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#boardT th{font-weight:800;font-size:14px;text-align:right;padding:0 6px 4px}
+#boardT td{padding:9px 6px 6px;border-top:2px solid var(--line);text-align:right;font-weight:800;white-space:nowrap}
+#boardT :is(th,td):nth-child(2){text-align:left;width:99%}
+#boardT td:nth-child(2){white-space:normal;overflow-wrap:anywhere}
+#boardT .me td{background:#ffedbd}
+.ac{border-top:2px solid var(--line);margin-top:14px;padding-top:14px}
+.ac p{margin:0 0 10px}
+.ac .row{margin-top:0}
+.ac label{display:block;font-weight:800}
+.ac input{font:inherit;color:inherit;width:100%;height:50px;margin:4px 0 6px;padding:3px 12px 0;border:2px solid #8a8fb8;border-radius:12px;background:#fff}
+.ac input:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+.ac small{display:block;font-size:14px;margin-bottom:10px}
+.ac button:disabled{opacity:.5;cursor:default}
+.ac .row .del{color:#a81f31}
+#acMsg:not(:empty){margin:12px 0 0;font-weight:800;color:#a81f31}
+#dBoard details{margin-top:14px;font-size:15px}
+#dBoard summary{cursor:pointer;font-weight:800;padding:8px 0}
+#dBoard details p{margin:0 0 8px}
+@media(max-width:560px){#cup{display:none}}
 @media(max-width:430px){h1{display:none}header{gap:5px;padding-left:8px;padding-right:8px}#pick{padding:3px 10px 0}}
 @media(max-width:380px){header button{min-width:38px;padding:0 7px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -75,6 +97,7 @@ header .st{fill:#ffc93c;stroke:none}
   <button id="undo" aria-label="Vrátit tah" title="Vrátit tah"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a6 6 0 0 1 0 11h-4"/></svg></button>
   <button id="again" aria-label="Začít level znovu" title="Začít znovu"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.800M20 3v5h-5"/></svg></button>
   <button id="aids" aria-haspopup="dialog" title="Pomůcky"><svg viewBox="0 0 24 24" class="st" aria-hidden="true"><path d="m12 2.5 2.900 6 6.600.9-4.800 4.600 1.200 6.500-5.900-3.200-5.900 3.200 1.200-6.500L2.500 9.400l6.600-.9z"/></svg><span id="purse">0</span></button>
+  <button id="cup" aria-label="Žebříček" aria-haspopup="dialog" title="Žebříček" hidden><svg viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500a4 4 0 0 0 4 5M17 6h3.500a4 4 0 0 1-4 5M12 15v5M8 20.500h8"/></svg></button>
   <button id="sound" aria-label="Zvuk" title="Zvuk"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button>
   <button id="help" aria-label="Jak se hraje" title="Jak se hraje"><svg viewBox="0 0 24 24"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.200c-1 .5-1.5 1.100-1.5 2.300M12 18.5v.1"/></svg></button>
 </header>
@@ -93,7 +116,26 @@ header .st{fill:#ffc93c;stroke:none}
   <p style="margin:14px 0 0">S pomůckou získáš za level nejvýš dvě hvězdičky. Každý level jde vyhrát i bez nich.</p>
   <div class="row"><button data-close>Zavřít</button></div></dialog>
 
-<dialog id="dLevels" aria-labelledby="lvT"><h2 id="lvT">Vyber level</h2><p id="total"></p><div id="levels"></div>
+<dialog id="dLevels" aria-labelledby="lvT"><h2 id="lvT">Vyber level</h2><p id="total"></p><button id="lvBoard" hidden>Žebříček</button><div id="levels"></div>
+  <div class="row"><button data-close>Zavřít</button></div></dialog>
+
+<dialog id="dBoard" aria-labelledby="bT"><h2 id="bT" tabindex="-1" autofocus>Žebříček</h2><p id="boardP" role="status"></p>
+  <table id="boardT" hidden><thead><tr><th scope="col"></th><th scope="col">Hráč</th><th scope="col">Hvězdičky</th><th scope="col">Levely</th></tr></thead><tbody id="board"></tbody></table>
+  <div class="ac">
+    <div id="ac-load"><p>Připojuji…</p></div>
+    <div id="ac-out" hidden><p>Přihlas se a soutěž s ostatními. Postup se ti uloží k účtu, takže budeš mít stejný na mobilu i počítači.</p><div class="row"><button id="acIn" class="main">Přihlásit se přes Google</button></div></div>
+    <form id="ac-nick" hidden><label for="acNick">Přezdívka do žebříčku</label><input id="acNick" minlength="2" maxlength="20" required autocomplete="off"><small>Uvidí ji každý, kdo hru otevře.</small><div class="row"><button class="main">Uložit přezdívku</button></div></form>
+    <div id="ac-in" hidden><p>Hraješ jako <b id="acWho"></b>.</p><p id="acStale" hidden>Poslední výsledky se zatím neuložily k účtu. Zkusím to znovu, až budeš online.</p>
+      <div id="acTools" class="row"><button id="acRename">Změnit přezdívku</button><button id="acOut">Odhlásit se</button><button id="acDel" class="del">Smazat účet</button></div>
+      <div id="acSure" hidden><p>Opravdu smazat účet? Zmizí z žebříčku i s uloženým postupem a nejde to vrátit. Google tě ještě jednou požádá o přihlášení.</p><div class="row"><button id="acNo">Nechat účet</button><button id="acYes" class="del">Smazat natrvalo</button></div></div></div>
+    <p id="acMsg" role="alert"></p>
+  </div>
+  <details><summary>Co se o tobě ukládá</summary>
+    <p>Bez přihlášení se výsledky nikam neposílají a zůstávají jen v tomhle prohlížeči.</p>
+    <p>Po přihlášení předá Google službě Firebase, kterou hra používá, tvoje jméno, e-mail a adresu profilové fotky. Vidí je jen správce hry a slouží pouze k přihlášení.</p>
+    <p>K účtu se ukládá přezdívka, hvězdičky za levely a utracené hvězdičky. V žebříčku je veřejně jen přezdívka, součet hvězdiček a počet vyhraných levelů.</p>
+    <p>Všechno smažeš tlačítkem Smazat účet. S dotazem se ozvi <a href="https://github.com/ELBA-Family/mdh-game/issues">na stránce projektu</a>.</p>
+  </details>
   <div class="row"><button data-close>Zavřít</button></div></dialog>
 
 <dialog id="dHelp" aria-labelledby="hT"><h2 id="hT" tabindex="-1" autofocus>Odvez všechny lidi</h2>
@@ -114,6 +156,8 @@ header .st{fill:#ffc93c;stroke:none}
 <script src="engine.js"></script>
 <script src="levels.js"></script>
 <script src="draw.js"></script>
+<script src="firebase-config.js"></script>
+<script src="account.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
