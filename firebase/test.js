@@ -32,7 +32,7 @@ async function rules() {
 async function game() {
   const type = { js: 'text/javascript', html: 'text/html' }, config = `const FIREBASE = { apiKey: 'demo', projectId: '${PROJECT}', authDomain: '${PROJECT}.firebaseapp.com', emulators: { auth: 'http://127.0.0.1:9099', firestore: ['127.0.0.1', 8085] } };`;
   let off = false;
-  const srv = http.createServer((q, r) => { const f = path.basename(q.url.split('?')[0]) || 'index.html'; if (f === 'firebase-config.js' && !off) { r.writeHead(200, { 'content-type': type.js }); return r.end(config); }
+  const srv = http.createServer((q, r) => { const f = path.basename(q.url.split('?')[0]) || 'index.html'; if (f === 'firebase-config.js') { r.writeHead(200, { 'content-type': type.js }); return r.end(off ? 'const FIREBASE = null;' : config); }
     fs.readFile(path.join(root, f), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': type[f.split('.').pop()] || 'text/plain' }); r.end(d); }); });
   await new Promise(r => srv.listen(0, r)); const url = 'http://localhost:' + srv.address().port + '/', br = await chromium.launch(), errs = [];
   const device = async (save, o = {}) => {
@@ -89,8 +89,8 @@ async function game() {
   await q.reload(); await board(q); await until(q, () => document.querySelectorAll('#board tr').length === 1); check('druhé zařízení účet neobnoví', (await table(q)).length === 1 && !/Kuba|Jakub/.test((await table(q)).join()), (await table(q)).join());
   const w = await device({ level: 0, moves: [], done: [] }, { viewport: { width: 1280, height: 760 } }); check('pohár v hlavičce', await w.isVisible('#cup')); await w.click('#cup'); await w.waitForTimeout(800); await shot(w, 'pocitac');
   // bez nastavení Firebase se nic neukazuje a nic se nestahuje
-  off = true; const n = await device({ level: 0, moves: [], done: [] }, { viewport: { width: 1280, height: 760 } }); const cfg = fs.readFileSync(path.join(root, 'firebase-config.js'), 'utf8');
-  if (/= null/.test(cfg)) { await n.click('#pick'); check('bez nastavení skryté', !await n.isVisible('#cup') && !await n.isVisible('#lvBoard')); }
+  off = true; const n = await device({ level: 0, moves: [], done: [] }, { viewport: { width: 1280, height: 760 } });
+  await n.click('#pick'); check('bez nastavení skryté', !await n.isVisible('#cup') && !await n.isVisible('#lvBoard'));
   check('žádné chyby stránky', !errs.length, errs.join()); await br.close(); srv.close();
 }
 (async () => { console.log('pravidla'); await rules(); console.log('hra'); await game(); console.log(bad ? `nesedí: ${bad}` : 'vše v pořádku'); process.exit(bad ? 1 : 0); })().catch(e => { console.error(e); process.exit(1); });
