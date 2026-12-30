@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), E = Engine, cv = $('view'), g = cv.getContext('2d'), bg = document.createElement('canvas');
 const SAVE = 'hra-mhd-1' + (location.pathname.includes('/test/') ? '-test' : ''), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HEADX = [18, 26], PER = 15, SEE = 43; // fronta: 15 lidí v řadě do hada, vidět je prvních 43
-let save = { level: 0, moves: [], done: [], mute: false, seen: false };
+let save = { level: 0, moves: [], undos: 0, done: [], stars: {}, mute: false, seen: false };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch {}
 if (!LEVELS[save.level]) save.level = 0;
 const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch {} };
@@ -21,13 +21,20 @@ function beep(f, d = .09, type = 'triangle', v = .12, to = f, at = 0) {
   } catch {}
 }
 
+/* ---------- hvězdičky ---------- */
+// Tři za výhru bez vrácení tahu, dvě za nejvýš dvě vrácení, jinak jedna. Nový pokus počítá vrácení od nuly.
+const rate = undos => undos === 0 ? 3 : undos <= 2 ? 2 : 1;
+const best = i => save.stars[i] || (save.done.includes(i) ? 1 : 0); // výhry z doby před hvězdičkami mají jednu
+const count = n => `${n} ${n === 1 ? 'hvězdička' : n > 1 && n < 5 ? 'hvězdičky' : 'hvězdiček'}`;
+const starRow = n => [1, 2, 3].map(k => `<svg viewBox="0 0 24 24" aria-hidden="true"${k <= n ? ' class="got"' : ''}><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`).join('');
+
 /* ---------- stav ---------- */
 const slotX = i => W / lv.slots * (i + .5), slotY = (BAY0 + BAY1) / 2, slotU = 29;
 function setup() {
   clearTimeout(endTimer); $('dEnd').close();
   lv = E.load(LEVELS[save.level]);
   let st = E.replay(lv, save.moves);
-  if (!st || E.won(lv, st)) { save.moves = []; st = E.start(lv); }
+  if (!st || E.won(lv, st)) { save.moves = []; save.undos = 0; st = E.start(lv); }
   cell = Math.min(LOT.w / lv.w, LOT.h / lv.h, 52);
   gx = LOT.x + (LOT.w - lv.w * cell) / 2; gy = LOT.y + (LOT.h - lv.h * cell) / 2;
   cars = lv.cars.map(v => {
@@ -150,11 +157,16 @@ function finish(how) {
   over = how;
   const left = lv.queue.length - qi, next = save.level + 1;
   if (how === 'won') {
+    const got = rate(save.undos), before = best(save.level);
     if (!save.done.includes(save.level)) save.done.push(save.level);
+    save.stars[save.level] = Math.max(got, before);
+    $('endS').innerHTML = starRow(got); $('endS').setAttribute('aria-label', `${count(got)} ze 3`);
     [523, 659, 784, 1047].forEach((f, i) => beep(f, .2, 'triangle', .12, f, i * .1));
     if (!calm) for (let i = 0; i < 90; i++) bits.push({ x: 200 + (Math.random() - .5) * 240, y: 330, vx: (Math.random() - .5) * 420, vy: -260 - Math.random() * 330, t: 1.1 + Math.random() * .6, c: i % 4, r: Math.random() * 3 });
     $('endT').textContent = 'Všichni jsou odvezeni';
     $('endP').textContent = next < LEVELS.length ? `Level ${next} máš hotový.` : 'Dohrál jsi poslední level. Gratuluji!';
+    if (before > got) $('endP').textContent += ` Tvůj nejlepší výsledek tady zůstává ${count(before)}.`;
+    else if (got < 3) $('endP').textContent += ' Tři hvězdičky získáš, když nevrátíš žádný tah.';
     $('endA').textContent = 'Hrát znovu'; $('endA').onclick = restart;
     $('endB').textContent = next < LEVELS.length ? 'Další level' : 'Vybrat level';
     $('endB').onclick = () => next < LEVELS.length ? go(next) : ($('dEnd').close(), openLevels());
@@ -166,12 +178,16 @@ function finish(how) {
     $('endA').textContent = 'Začít znovu'; $('endA').onclick = restart;
     $('endB').textContent = 'Vrátit tah'; $('endB').onclick = undo;
   }
+  $('endS').hidden = how !== 'won';
   keep(); buttons();
   endTimer = setTimeout(() => { if (!$('dEnd').open) $('dEnd').showModal(); }, how === 'won' ? 900 : 700);
 }
-function undo() { if (over === 'won' || !save.moves.length) return; save.moves.pop(); setup(); }
-function restart() { save.moves = []; setup(); }
-function go(i) { save.level = i; save.moves = []; setup(); }
+function undo() { if (over === 'won' || !save.moves.length) return; 
+  const had = rate(save.undos); save.moves.pop(); save.undos++; setup();
+  const now = rate(save.undos); if (now < had) say(`Za tenhle pokus teď můžeš získat nejvýš ${now === 2 ? 'dvě hvězdičky' : 'jednu hvězdičku'}.`, 2600);
+}
+function restart() { save.moves = []; save.undos = 0; setup(); }
+function go(i) { save.level = i; save.moves = []; save.undos = 0; setup(); }
 
 /* ---------- vykreslení ---------- */
 function layout() {
@@ -240,7 +256,8 @@ function say(t, ms) { clearTimeout(msgT); const m = $('msg'); if (t) m.textConte
 
 /* ---------- ovládání ---------- */
 function openLevels() {
-  $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${save.done.includes(i) ? 'done' : ''}" ${i === save.level ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}${save.done.includes(i) ? ', vyhraný' : ''}">${i + 1}</button>`).join('');
+  $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${save.done.includes(i) ? 'done' : ''}" ${i === save.level ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}${best(i) ? `, ${count(best(i))} ze 3` : ', zatím nevyhraný'}">${i + 1}<span class="stars">${starRow(best(i))}</span></button>`).join('');
+  $('total').textContent = `Nasbíráno hvězdiček: ${LEVELS.reduce((a, _, i) => a + best(i), 0)} z ${LEVELS.length * 3}`;
   $('dLevels').showModal();
 }
 $('cars').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tap(+b.dataset.id); });

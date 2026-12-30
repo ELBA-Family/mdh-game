@@ -15,6 +15,19 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   for (let i = 0; i < 60 && !await p.locator('#dEnd').evaluate(d => d.open); i++) { const b = p.locator('#cars button:not([hidden])'); const n = await b.count(); await b.nth(i % n).click({ timeout: 800 }).catch(() => {}); await p.waitForTimeout(500); if (i === 1) await shot(p, 'move'); }
   console.log('konec:', await p.textContent('#endT')); await shot(p, 'lost');
   const undoOk = async () => (await p.click('#endB'), await p.waitForTimeout(300), !(await p.locator('#dEnd').evaluate(d => d.open))); console.log('vrácení tahu:', await undoOk());
+  // hvězdičky: starý uložený postup, vracení tahů a nejlepší výsledek
+  p = await open({ viewport: { width: 390, height: 700 }, reducedMotion: 'reduce' }, { level: 1, moves: [], done: [0, 1], seen: true, mute: true });
+  const stars = [], play = async undos => {
+    const car = id => p.locator(`#cars button[data-id="${id}"]`);
+    for (let k = 0; k < undos; k++) { await car(sol[1][0]).click(); await p.click('#undo'); }
+    for (const id of sol[1]) for (let k = 0; k < 100 && !await car(id).evaluate(b => b.hidden); k++) { await car(id).click(); await p.waitForTimeout(100); }
+    await p.waitForFunction(() => document.getElementById('dEnd').open);
+    stars.push([await p.locator('#endS .got').count(), await p.evaluate(() => JSON.parse(localStorage.getItem('hra-mhd-1')).stars[1])].join('/'));
+    await shot(p, 'stars' + undos); await p.click('#endA');
+  };
+  for (const undos of [3, 2, 0, 1]) await play(undos);
+  await p.click('#pick'); stars.push(await p.textContent('#total')); await shot(p, 'stars-levels');
+  const starsOk = stars.join() === '1/1,2/2,3/3,2/3,Nasbíráno hvězdiček: 4 z 90'; console.log('hvězdičky:', starsOk, stars.join());
   // všechny levely, souběžně
   const res = await Promise.all(sol.map(async (s, i) => {
     const p = await open({ viewport: { width: 390, height: 700 }, reducedMotion: 'reduce' }, { level: i, moves: [], done: [], seen: true, mute: true });
@@ -23,6 +36,6 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
     const t = await p.textContent('#endT'); if (i === 0) await shot(p, 'won'); await p.context().close(); return t === 'Všichni jsou odvezeni';
   }));
   console.log('vyhrané levely:', res.filter(Boolean).length, '/ 30', res.map((x, i) => x ? '' : i + 1).filter(Boolean).join()); console.log('chyby:', errs); console.log('snímky:', out);
-  if (errs.length || !res.every(Boolean)) process.exitCode = 1;
+  if (errs.length || !starsOk || !res.every(Boolean)) process.exitCode = 1;
   await br.close(); srv.close();
 });
