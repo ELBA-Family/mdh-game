@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Hra MHD</title>
-<meta name="claude:search" content="Logická hra v češtině o odvážení lidí ze zastávky. Hráč posílá z parkoviště barevná auta, dodávky a autobusy na volná stání, lidé nastupují podle barvy a pořadí a vozidlo odjede, až když je plné. 30 levelů, pohled shora na slunné město. Podobné mobilním hrám typu Bus Out, bus jam nebo parking jam.">
+<meta name="claude:search" content="Logická hra v češtině o odvážení lidí ze zastávky. Hráč posílá z parkoviště barevná auta, dodávky a autobusy na volná stání, lidé nastupují podle barvy a pořadí a vozidlo odjede, až když je plné. 50 levelů, kužely, vozidla s otazníkem a pomůcky za hvězdičky, pohled shora na slunné město. Podobné mobilním hrám typu Bus Out, bus jam nebo parking jam.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;800;900&display=swap">
 <style>
@@ -50,7 +50,19 @@ ol{margin:0;padding-left:22px}li{margin-bottom:7px}
 #kinds canvas{position:static;width:110px;height:34px}
 #kinds b{font-weight:900}
 #dHelp .row{position:sticky;bottom:-22px;margin:8px -22px -22px;padding:10px 22px 22px;background:var(--paper)}
-@media(max-width:430px){h1{display:none}}
+.aid{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:2px solid var(--line)}
+.aid div{flex:1}
+.aid b{font-weight:900;font-size:18px}
+.aid p{margin:0}
+.aid .no{font-weight:800;color:#a81f31}
+.aid button{flex:none;display:flex;align-items:center;gap:5px;min-height:50px;padding:0 16px;border-radius:12px;background:var(--go);color:#23120d;font-weight:900;font-size:19px}
+.aid button:disabled{background:#e6e8f7;color:var(--ink);opacity:.6;cursor:default}
+.st{width:22px;height:22px;flex:none;fill:#ffc93c;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
+header #aids{display:flex;align-items:center;gap:5px;font-weight:800}
+header .st{fill:#ffc93c;stroke:none}
+#purse,#mixC,#bayC{padding-top:3px;line-height:1}
+@media(max-width:430px){h1{display:none}header{gap:5px;padding-left:8px;padding-right:8px}#pick{padding:3px 10px 0}}
+@media(max-width:380px){header button{min-width:38px;padding:0 7px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -60,6 +72,7 @@ ol{margin:0;padding-left:22px}li{margin-bottom:7px}
   <button id="pick" aria-haspopup="dialog">Level 1</button>
   <button id="undo" aria-label="Vrátit tah" title="Vrátit tah"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a6 6 0 0 1 0 11h-4"/></svg></button>
   <button id="again" aria-label="Začít level znovu" title="Začít znovu"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.800M20 3v5h-5"/></svg></button>
+  <button id="aids" aria-haspopup="dialog" title="Pomůcky"><svg viewBox="0 0 24 24" class="st" aria-hidden="true"><path d="m12 2.5 2.900 6 6.600.9-4.800 4.600 1.200 6.500-5.900-3.200-5.900 3.200 1.200-6.500L2.500 9.400l6.600-.9z"/></svg><span id="purse">0</span></button>
   <button id="sound" aria-label="Zvuk" title="Zvuk"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button>
   <button id="help" aria-label="Jak se hraje" title="Jak se hraje"><svg viewBox="0 0 24 24"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.200c-1 .5-1.5 1.100-1.5 2.300M12 18.5v.1"/></svg></button>
 </header>
@@ -70,7 +83,13 @@ ol{margin:0;padding-left:22px}li{margin-bottom:7px}
 </main>
 
 <dialog id="dEnd" aria-labelledby="endT"><div id="endS" class="stars" role="img" hidden></div><h2 id="endT"></h2><p id="endP"></p>
-  <div class="row"><button id="endA"></button><button id="endB" class="main"></button></div></dialog>
+  <div class="row"><button id="endA"></button><button id="endB" class="main"></button><button id="endC" hidden></button></div></dialog>
+
+<dialog id="dAids" aria-labelledby="aT"><h2 id="aT" tabindex="-1" autofocus>Pomůcky</h2><p id="aidP" role="status"></p>
+  <div class="aid"><div><b>Zamíchat vozidla</b><p>Zbylá vozidla se rozestaví tak, aby šel level dohrát, a otazníky se odkryjí.</p><p id="mixN" class="no"></p></div><button id="mix" aria-label="Zamíchat vozidla"><svg viewBox="0 0 24 24" class="st" aria-hidden="true"><path d="m12 2.5 2.900 6 6.600.9-4.800 4.600 1.200 6.500-5.900-3.200-5.900 3.200 1.200-6.500L2.500 9.400l6.600-.9z"/></svg><span id="mixC"></span></button></div>
+  <div class="aid"><div><b>Stání navíc</b><p>Na zastávce přibude jedno stání do konce pokusu.</p><p id="bayN" class="no"></p></div><button id="bay" aria-label="Stání navíc"><svg viewBox="0 0 24 24" class="st" aria-hidden="true"><path d="m12 2.5 2.900 6 6.600.9-4.800 4.600 1.200 6.500-5.900-3.200-5.900 3.200 1.200-6.500L2.500 9.400l6.600-.9z"/></svg><span id="bayC"></span></button></div>
+  <p style="margin:14px 0 0">S pomůckou získáš za level nejvýš dvě hvězdičky. Každý level jde vyhrát i bez nich.</p>
+  <div class="row"><button data-close>Zavřít</button></div></dialog>
 
 <dialog id="dLevels" aria-labelledby="lvT"><h2 id="lvT">Vyber level</h2><p id="total"></p><div id="levels"></div>
   <div class="row"><button data-close>Zavřít</button></div></dialog>
@@ -82,6 +101,8 @@ ol{margin:0;padding-left:22px}li{margin-bottom:7px}
     <li>Vozidlo odjede, až když je plné. Do té doby zabírá stání.</li>
     <li>Když jsou všechna stání obsazená a první v řadě nemá kam nastoupit, prohráváš.</li>
     <li>Výhra bez vrácení tahu je za tři hvězdičky, s jedním nebo dvěma za dvě, jinak za jednu. Nový začátek počítá od nuly.</li>
+    <li>Kužel zmizí, až z parkoviště vyjede tolik vozidel, kolik je na něm napsáno. Vozidlo s otazníkem ukáže barvu, až bude mít volnou cestu.</li>
+    <li>Za nasbírané hvězdičky si nahoře pod hvězdou koupíš pomůcky. Výsledky levelů ti zůstanou a za opakovanou výhru přibude jedna hvězdička k utracení.</li>
   </ol>
   <p style="margin:12px 0 0">Barevný pruh nahoře ukazuje celou frontu. Nejbližší lidé jsou vlevo.</p>
   <div id="kinds"></div>

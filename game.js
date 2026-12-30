@@ -2,12 +2,12 @@
 const $ = id => document.getElementById(id), E = Engine, cv = $('view'), g = cv.getContext('2d'), bg = document.createElement('canvas');
 const SAVE = 'hra-mhd-1' + (location.pathname.includes('/test/') ? '-test' : ''), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HEADX = [18, 26], PER = 15, SEE = 43; // fronta: 15 lidí v řadě do hada, vidět je prvních 43
-let save = { level: 0, moves: [], undos: 0, done: [], stars: {}, mute: false, seen: false };
+let save = { level: 0, moves: [], undos: 0, bay: 0, extra: 0, spent: 0, done: [], stars: {}, mute: false, seen: false };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch {}
 if (!LEVELS[save.level]) save.level = 0;
 const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch {} };
 
-let lv, cars, stops, qi, shift, walkers, bits, over, tick, cell, gx, gy, scale = 1, ox = 0, oy = 0, last = 0, running = false, endTimer = 0;
+let lv, cars, fade = [], stops, qi, shift, walkers, bits, over, tick, cell, gx, gy, scale = 1, ox = 0, oy = 0, last = 0, running = false, endTimer = 0;
 
 /* ---------- zvuk ---------- */
 let ac;
@@ -23,34 +23,54 @@ function beep(f, d = .09, type = 'triangle', v = .12, to = f, at = 0) {
 
 /* ---------- hvězdičky ---------- */
 // Tři za výhru bez vrácení tahu, dvě za nejvýš dvě vrácení, jinak jedna. Nový pokus počítá vrácení od nuly.
-const rate = undos => undos === 0 ? 3 : undos <= 2 ? 2 : 1;
+const MIX = 3, BAY = 5; // ceny pomůcek
+const aided = () => !!save.bay || save.moves.some(Array.isArray); // s pomůckou nejvýš dvě
+const rate = undos => undos === 0 && !aided() ? 3 : undos <= 2 ? 2 : 1;
 const best = i => save.stars[i] || (save.done.includes(i) ? 1 : 0); // výhry z doby před hvězdičkami mají jednu
+// K utracení: nejlepší výsledky levelů, jedna za každou opakovanou výhru bez zlepšení, minus útrata.
+const total = () => LEVELS.reduce((a, _, i) => a + best(i), 0), purse = () => Math.max(0, total() + save.extra - save.spent);
 const count = n => `${n} ${n === 1 ? 'hvězdička' : n > 1 && n < 5 ? 'hvězdičky' : 'hvězdiček'}`;
 const starRow = n => [1, 2, 3].map(k => `<svg viewBox="0 0 24 24" aria-hidden="true"${k <= n ? ' class="got"' : ''}><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`).join('');
 
 /* ---------- stav ---------- */
-const slotX = i => W / lv.slots * (i + .5), slotY = (BAY0 + BAY1) / 2, slotU = 29;
+const slotX = i => W / lv.slots * (i + .5) - (lv.slots > 4 ? 16 : 0), slotY = (BAY0 + BAY1) / 2, slotU = 29;
 function setup() {
   clearTimeout(endTimer); $('dEnd').close();
-  lv = E.load(LEVELS[save.level]);
-  let st = E.replay(lv, save.moves);
-  if (!st || E.won(lv, st)) { save.moves = []; save.undos = 0; st = E.start(lv); }
+  const load = () => { lv = E.load(LEVELS[save.level]); lv.slots += save.bay; };
+  load(); let st = E.replay(lv, save.moves);
+  if (!st || E.won(lv, st)) { fresh(); load(); st = E.start(lv); }
   cell = Math.min(LOT.w / lv.w, LOT.h / lv.h, 52);
   gx = LOT.x + (LOT.w - lv.w * cell) / 2; gy = LOT.y + (LOT.h - lv.h * cell) / 2;
   cars = lv.cars.map(v => {
     const n = v.len / 2, h = v.d % 2;
-    return { ...v, x: gx + (v.x + (h ? .5 : n)) * cell, y: gy + (v.y + (h ? n : .5)) * cell, cx: v.x, cy: v.y, a: v.d * Math.PI / 2, u: cell, state: 'park', fill: 0, sit: 0, bump: null, wig: 0 };
+    return { ...v, x: gx + (v.x + (h ? .5 : n)) * cell, y: gy + (v.y + (h ? n : .5)) * cell, cx: v.x, cy: v.y, a: v.d * Math.PI / 2, u: cell, state: 'park', fill: 0, sit: 0, bump: null, wig: 0, hide: v.mystery && !known.has(v.id) };
   });
   for (const id of st.gone) cars[id].state = 'gone';
   stops = []; // v pořadí vyslání
   st.stops.forEach((s, i) => { Object.assign(cars[s.id], { state: 'wait', slot: i, fill: s.fill, sit: s.fill, x: slotX(i), y: slotY, a: -Math.PI / 2, u: slotU }); stops.push(cars[s.id]); });
-  qi = st.qi; shift = 0; walkers = []; bits = []; over = ''; tick = 0;
+  qi = st.qi; shift = 0; walkers = []; bits = []; fade = lv.cones.map(k => sent() < k[2] ? 1 : 0); over = ''; tick = 0;
+  if (save.moves.some(Array.isArray)) for (const c of cars) c.hide = false; // zamíchání odkryje otazníky
+  reveal();
   $('pick').textContent = `Level ${save.level + 1}`;
   say(save.level === 0 && !save.moves.length ? 'Klepni na modrý autobus.' : '');
+  if (!save.moves.length && NEWS[save.level]) say(NEWS[save.level], 5000);
   layout(); buttons(); keep();
   if (E.lost(lv, st)) finish('lost');
 }
 const parked = o => cars[o.id].state === 'park';
+const NEWS = { 30: 'Kužel zmizí, až z parkoviště vyjede tolik vozidel, kolik je na něm napsáno.', 34: 'Otazník ukáže barvu, až bude mít vozidlo volnou cestu.' };
+const sent = () => cars.filter(c => c.state !== 'park').length;
+function coneSays(v, gap) {
+  const cs = E.cells(v), [x, y] = v.d < 2 ? cs[v.len - 1] : cs[0], k = lv.cones.find(k => k[0] === x + E.DX[v.d] * (gap + 1) && k[1] === y + E.DY[v.d] * (gap + 1)), n = k[2] - sent();
+  return `Kužel zmizí, až ${n === 1 ? 'vyjede ještě jedno vozidlo' : n < 5 ? `vyjedou ještě ${n} vozidla` : `vyjede ještě ${n} vozidel`}.`;
+}
+let known = new Set(); // odkryté otazníky, vrácení tahu je znovu neschová
+function fresh() { save.moves = []; save.undos = 0; save.bay = 0; known = new Set(); }
+function reveal() { // vrací, jestli se nějaký otazník právě odkryl
+  let any = false;
+  for (const c of cars) if (c.hide && (c.state !== 'park' || !E.blocker(lv, lv.cars[c.id], parked))) { c.hide = false; c.wig = .4; known.add(c.id); any = true; }
+  return any;
+}
 
 function tap(id) {
   const c = cars[id];
@@ -58,15 +78,16 @@ function tap(id) {
   const v = lv.cars[id], b = E.blocker(lv, v, parked);
   if (b) {
     const free = b.gap * cell + (v.len - BODY[v.t][0]) * cell * .5;
-    c.bump = { t: 0, d: Math.max(5, free) }; cars[b.id].hit = .16; beep(150, .16, 'square', .06, 90, .1);
-    say('V cestě stojí jiné vozidlo.', 1600); wake(); return;
+    c.bump = { t: 0, d: Math.max(5, free) }; if (b.id >= 0) cars[b.id].hit = .16; beep(150, .16, 'square', .06, 90, .1);
+    say(b.id < 0 ? coneSays(v, b.gap) : 'V cestě stojí jiné vozidlo.', 1600); wake(); return;
   }
   const taken = new Set(stops.map(s => s.slot)); let slot = 0; while (taken.has(slot)) slot++;
   if (slot >= lv.slots) { c.wig = .4; say('Všechna stání jsou obsazená.', 1600); beep(150, .14, 'square', .05, 110); wake(); return; }
   save.moves.push(id); keep();
   c.state = 'drive'; c.slot = slot; c.path = route(c, slot); c.s = 0; c.u0 = c.u; stops.push(c); c.bump = null;
   beep(170, .3, 'sawtooth', .035, 330);
-  say(save.level === 0 && save.moves.length === 1 ? 'Teď pošli červené auto, ať uvolní cestu dalším modrým.' : '');
+  if (reveal()) beep(700, .14, 'sine', .07, 1050, .15);
+  say(save.level === 0 && save.moves.length === 1 && !aided() ? 'Teď pošli červené auto, ať uvolní cestu dalším modrým.' : '');
   buttons(); wake();
 }
 
@@ -120,6 +141,7 @@ function step(dt) {
     if (c.bump) { c.bump.t += dt * 4.5; if (c.bump.t >= 1) c.bump = null; busy = true; }
     if (c.hit > 0) { c.hit -= dt; if (c.hit <= 0) { c.hit = 0; c.wig = .3; } busy = true; }
     if (c.wig > 0) { c.wig = Math.max(0, c.wig - dt); busy = true; }
+    if (c.from) { c.from.t += dt * 2.2; if (c.from.t >= 1) c.from = null; busy = true; }
     if (c.state === 'drive') {
       busy = true; const left = c.path.len - c.s; c.s += dt * Math.min(780, 200 + c.s * 5, 130 + left * 7);
       c.u = c.u0 + (slotU - c.u0) * Math.min(1, c.s / c.path.len); follow(c);
@@ -128,6 +150,8 @@ function step(dt) {
       busy = true; c.s += dt * Math.min(800, 160 + c.s * 5); follow(c); if (c.s >= c.path.len) c.state = 'gone';
     }
   }
+  const out = sent();
+  fade = lv.cones.map(([, , n], i) => out < n ? 1 : Math.max(0, (fade[i] || 0) - dt * 4)); if (fade.some((f, i) => f > 0 && out >= lv.cones[i][2])) busy = true;
   if (shift > 0) { shift = Math.max(0, shift - dt * (6 + shift * 7)); busy = true; }
   tick -= dt;
   if (tick <= 0 && qi < lv.queue.length) {
@@ -159,6 +183,7 @@ function finish(how) {
   if (how === 'won') {
     const got = rate(save.undos), before = best(save.level);
     if (!save.done.includes(save.level)) save.done.push(save.level);
+    if (got <= before) save.extra++;
     save.stars[save.level] = Math.max(got, before);
     $('endS').innerHTML = starRow(got); $('endS').setAttribute('aria-label', `${count(got)} ze 3`);
     [523, 659, 784, 1047].forEach((f, i) => beep(f, .2, 'triangle', .12, f, i * .1));
@@ -166,7 +191,7 @@ function finish(how) {
     $('endT').textContent = 'Všichni jsou odvezeni';
     $('endP').textContent = next < LEVELS.length ? `Level ${next} máš hotový.` : 'Dohrál jsi poslední level. Gratuluji!';
     if (before > got) $('endP').textContent += ` Tvůj nejlepší výsledek tady zůstává ${count(before)}.`;
-    else if (got < 3) $('endP').textContent += ' Tři hvězdičky získáš, když nevrátíš žádný tah.';
+    else if (got < 3) $('endP').textContent += ' Tři hvězdičky získáš, když nevrátíš žádný tah a nepoužiješ pomůcku.';
     $('endA').textContent = 'Hrát znovu'; $('endA').onclick = restart;
     $('endB').textContent = next < LEVELS.length ? 'Další level' : 'Vybrat level';
     $('endB').onclick = () => next < LEVELS.length ? go(next) : ($('dEnd').close(), openLevels());
@@ -178,16 +203,41 @@ function finish(how) {
     $('endA').textContent = 'Začít znovu'; $('endA').onclick = restart;
     $('endB').textContent = 'Vrátit tah'; $('endB').onclick = undo;
   }
+  $('endC').hidden = how === 'won' || save.bay > 0 || purse() < BAY;
   $('endS').hidden = how !== 'won';
   keep(); buttons();
   endTimer = setTimeout(() => { if (!$('dEnd').open) $('dEnd').showModal(); }, how === 'won' ? 900 : 700);
 }
 function undo() { if (over === 'won' || !save.moves.length) return; 
-  const had = rate(save.undos); save.moves.pop(); save.undos++; setup();
+  const had = rate(save.undos); if (Array.isArray(save.moves.pop())) save.spent -= MIX; save.undos++; setup(); wake();
   const now = rate(save.undos); if (now < had) say(`Za tenhle pokus teď můžeš získat nejvýš ${now === 2 ? 'dvě hvězdičky' : 'jednu hvězdičku'}.`, 2600);
 }
-function restart() { save.moves = []; save.undos = 0; setup(); }
-function go(i) { save.level = i; save.moves = []; save.undos = 0; setup(); }
+function restart() { fresh(); setup(); wake(); }
+function go(i) { save.level = i; fresh(); setup(); wake(); }
+
+/* ---------- pomůcky ---------- */
+function addBay() {
+  if (over === 'won' || save.bay || purse() < BAY) return;
+  save.bay = 1; save.spent += BAY; $('dAids').close(); setup();
+  beep(440, .12); beep(660, .18, 'triangle', .12, 660, .12); say('Máš jedno stání navíc.', 2200); wake();
+}
+function mix() {
+  if (over || purse() < MIX) return;
+  const now = E.load(LEVELS[save.level]); now.slots += save.bay;
+  const m = E.shuffle(now, E.replay(now, save.moves));
+  if (!m) { $('aidP').textContent = 'Zamíchání by teď nepomohlo, tak ti hvězdičky zůstaly. Zkus stání navíc nebo vrať tah.'; return; }
+  const old = cars.map(c => ({ x: c.x, y: c.y, a: c.a, t: 0 }));
+  save.moves.push(m); save.spent += MIX; $('dAids').close(); setup();
+  for (const c of cars) if (c.state === 'park') { c.from = old[c.id]; c.from.a = c.a + Math.atan2(Math.sin(c.from.a - c.a), Math.cos(c.from.a - c.a)); }
+  beep(240, .4, 'sawtooth', .04, 520); say('Vozidla stojí jinak a level jde dohrát.', 2200); wake();
+}
+function openAids() {
+  const have = purse(), set = (id, price, off) => { $(id).disabled = !!off || have < price; $(id + 'N').textContent = off || (have < price ? `Chybí ti ${count(price - have)}.` : ''); };
+  $('aidP').textContent = `K utracení máš ${have === 1 ? 'jednu hvězdičku' : count(have)}.`;
+  set('mix', MIX, over === 'won' ? 'Level už máš hotový.' : over ? 'Teď pomůže jen stání navíc.' : '');
+  set('bay', BAY, over === 'won' ? 'Level už máš hotový.' : save.bay ? 'V tomhle pokusu už ho máš.' : '');
+  $('dAids').showModal();
+}
 
 /* ---------- vykreslení ---------- */
 function layout() {
@@ -221,11 +271,17 @@ function render() {
     const s = `+${rest - SEE}`; g.fillStyle = '#23264a'; rr(g, 352, 34, 40, 21, 10); g.fill();
     g.fillStyle = '#fff'; g.font = '800 14px Overpass,"Trebuchet MS",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 372, 45.5);
   }
+  const out = sent();
+  lv.cones.forEach(([x, y, n], i) => { // zmizelý kužel se ještě chvíli zmenšuje
+    if (out >= n && !(fade[i] > 0)) return;
+    drawCone(g, gx + (x + .5) * cell, gy + (y + .5) * cell, cell * (out < n ? 1 : fade[i]), Math.max(0, n - out));
+  });
   for (const c of cars) if (c.state === 'park') {
     let { x, y } = c, a = c.a;
     if (c.bump) { const t = c.bump.t, f = (t < .45 ? t / .45 : (1 - t) / .55) * c.bump.d; x += E.DX[c.d] * f; y += E.DY[c.d] * f; }
     if (c.wig > 0) a += Math.sin(c.wig * 42) * .07 * Math.min(1, c.wig * 5);
-    drawCar(g, c.t, c.c, x, y, a, c.u);
+    if (c.from) { const q = (1 - c.from.t) ** 3; x += (c.from.x - x) * q; y += (c.from.y - y) * q; a += (c.from.a - a) * q; }
+    drawCar(g, c.t, c.hide ? HIDE : c.c, x, y, a, c.u);
   }
   for (const c of cars) if (c.state === 'wait') {
     drawCar(g, c.t, c.c, c.x, c.y, c.a, c.u, { fill: c.sit });
@@ -235,7 +291,7 @@ function render() {
   for (const c of cars) if (c.state === 'drive' || c.state === 'leave') drawCar(g, c.t, c.c, c.x, c.y, c.a, c.u, { fill: c.sit });
   for (const w of walkers) { const t = w.t, ty = w.c.y - BODY[w.c.t][0] * slotU * .3; drawMan(g, w.c.c, w.x + (w.c.x - w.x) * t, w.y + (ty - w.y) * t - Math.sin(t * 3.14) * 9, .92 * (1 - .4 * t), w.n); }
   for (const b of bits) { g.save(); g.translate(b.x, b.y); g.rotate(b.r + b.t * 7); g.globalAlpha = Math.min(1, b.t * 3); g.fillStyle = COL[b.c].base; g.fillRect(-4, -2.5, 8, 5); g.restore(); }
-  if (save.level === 0 && !over) { // ukazatel v prvním levelu
+  if (save.level === 0 && !over && !aided()) { // ukazatel v prvním levelu
     const c = cars[save.moves.length]; if (c && c.state === 'park') { g.strokeStyle = '#fff'; g.lineWidth = 3.5; const l = c.len * cell / 2 + 3, b = cell / 2 + 3; rr(g, c.x - b, c.y - l, b * 2, l * 2, 12); g.stroke(); }
   }
 }
@@ -246,9 +302,10 @@ function buttons() { // průhledná tlačítka nad vozidly: klepnutí, klávesni
   for (const c of cars) {
     const b = box.children[c.id], h = c.d % 2, v = lv.cars[c.id];
     b.hidden = c.state !== 'park'; if (b.hidden) continue;
-    b.setAttribute('aria-label', `${E.TYPES[c.t].name}, ${COL[c.c].name}, ${c.cap} míst, směr ${FACE[c.d]}`);
+    b.setAttribute('aria-label', `${E.TYPES[c.t].name}, ${c.hide ? 'neznámá barva' : `${COL[c.c].name}, ${c.cap} míst`}, směr ${FACE[c.d]}`);
     Object.assign(b.style, { left: ox + (gx + v.x * cell) * scale + 'px', top: oy + (gy + v.y * cell) * scale + 'px', width: (h ? 1 : c.len) * cell * scale + 'px', height: (h ? c.len : 1) * cell * scale + 'px' });
   }
+  $('purse').textContent = purse(); $('aids').setAttribute('aria-label', `Pomůcky, k utracení: ${count(purse())}`);
   $('undo').disabled = !save.moves.length || over === 'won'; $('again').disabled = !save.moves.length;
 }
 let msgT;
@@ -256,12 +313,14 @@ function say(t, ms) { clearTimeout(msgT); const m = $('msg'); if (t) m.textConte
 
 /* ---------- ovládání ---------- */
 function openLevels() {
-  $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${save.done.includes(i) ? 'done' : ''}" ${i === save.level ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}${best(i) ? `, ${count(best(i))} ze 3` : ', zatím nevyhraný'}">${i + 1}<span class="stars">${starRow(best(i))}</span></button>`).join('');
-  $('total').textContent = `Nasbíráno hvězdiček: ${LEVELS.reduce((a, _, i) => a + best(i), 0)} z ${LEVELS.length * 3}`;
+  $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${save.done.includes(i) ? 'done' : ''}" ${i === save.level ? 'aria-current="true" autofocus' : ''} aria-label="Level ${i + 1}${best(i) ? `, ${count(best(i))} ze 3` : ', zatím nevyhraný'}">${i + 1}<span class="stars">${starRow(best(i))}</span></button>`).join('');
+  $('total').textContent = `Nasbíráno hvězdiček: ${total()} z ${LEVELS.length * 3}`;
   $('dLevels').showModal();
 }
 $('cars').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tap(+b.dataset.id); });
 $('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('dLevels').close(); go(+b.dataset.i); } });
+$('aids').onclick = openAids; $('mix').onclick = mix; $('bay').onclick = $('endC').onclick = addBay;
+$('mixC').textContent = MIX; $('bayC').textContent = BAY; $('endC').textContent = `Stání navíc za ${BAY} hvězdiček`;
 $('pick').onclick = openLevels; $('undo').onclick = undo; $('again').onclick = restart; $('help').onclick = () => $('dHelp').showModal();
 const mute = () => { $('sound').querySelector('.on').style.display = save.mute ? 'none' : ''; $('sound').setAttribute('aria-pressed', !save.mute); };
 $('sound').onclick = () => { save.mute = !save.mute; mute(); keep(); beep(600); };
