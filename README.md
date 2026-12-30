@@ -26,6 +26,16 @@ Nasazení dělá `.github/workflows/pages.yml`. V nastavení repozitáře musí 
 - Vozidlo odjede, až když je plné. Do té doby zabírá stání.
 - Když jsou všechna stání obsazená a první v řadě nemá kam nastoupit, hráč prohrává.
 
+## Hvězdičky
+
+| Vrácené tahy v pokusu | Hvězdičky |
+| --- | --- |
+| 0 | 3 |
+| 1 až 2 | 2 |
+| 3 a více | 1 |
+
+Nový začátek levelu počítá vrácení od nuly. U každého levelu se v prohlížeči pamatuje nejlepší výsledek. Levely vyhrané před zavedením hvězdiček mají jednu.
+
 ## Soubory
 
 | Soubor | Obsah |
