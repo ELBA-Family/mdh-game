@@ -10,7 +10,7 @@ game() {
   local ref=$1 dir=$2 rev
   rev=$(git rev-parse --short "$ref^{commit}")
   mkdir -p "$dir"
-  git archive "$ref" | tar -x -C "$dir" --exclude=tools --exclude=.github --exclude=.gitignore --exclude=README.md --exclude='package*.json'
+  git archive "$ref" | tar -x -C "$dir" --exclude=tools --exclude=firebase --exclude=.github --exclude=.gitignore --exclude=README.md --exclude='package*.json'
   sed -i.bak -E "s/(<script src=\"[^\"?]+\.js)\"/\1?v=$rev\"/" "$dir/index.html"
   rm "$dir/index.html.bak"
 }

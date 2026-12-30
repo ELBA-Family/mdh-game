@@ -221,7 +221,7 @@ function finish(how) {
   }
   $('endC').hidden = how === 'won' || save.bay > 0 || purse() < BAY;
   $('endS').hidden = how !== 'won';
-  keep(); buttons();
+  keep(); buttons(); if (how === 'won') Account.sync();
   endTimer = setTimeout(() => { if (!$('dEnd').open) $('dEnd').showModal(); }, how === 'won' ? 900 : 700);
 }
 function undo() { if (over === 'won' || !save.moves.length) return; 
@@ -347,9 +347,32 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z'
 
 $('kinds').innerHTML = E.TYPES.map(t => `<div><canvas width="330" height="102"></canvas><span>${t.name}</span><b>${t.cap} ${t.cap < 5 ? 'místa' : 'míst'}</b></div>`).join('');
 const kinds = () => E.TYPES.forEach((t, i) => { const k = $('kinds').children[i].firstChild.getContext('2d'); k.setTransform(3, 0, 0, 3, 0, 0); k.clearRect(0, 0, 110, 34); drawCar(k, i, i % 4, 54, 16, 0, 27); });
+/* ---------- účet ---------- */
+// Zaplacené zamíchání jde ještě vrátit, dokud level neskončí. Do té doby se jeho cena k účtu neposílá.
+const held = () => over === 'won' ? 0 : save.moves.filter(Array.isArray).length * MIX;
+const stash = uid => `${SAVE}:${uid}`; // postup jiného účtu, který hrál ve stejném prohlížeči
+const game = {
+  progress: () => ({ stars: LEVELS.map((_, i) => best(i)).join(''), extra: save.extra, spent: Math.max(0, save.spent - held()) }),
+  adopt(p) {
+    LEVELS.forEach((_, i) => { const n = Math.max(best(i), +p.stars[i] || 0); if (!n) return; save.stars[i] = n; if (!save.done.includes(i)) save.done.push(i); });
+    save.extra = Math.max(save.extra, p.extra); save.spent = Math.max(save.spent - held(), p.spent) + held(); keep(); buttons();
+  },
+  own(uid) { // postup bez účtu si vezme první přihlášený, postup jiného účtu se odloží stranou
+    if (save.owner && save.owner !== uid) {
+      let mine = null;
+      try { localStorage.setItem(stash(save.owner), JSON.stringify(save)); mine = JSON.parse(localStorage.getItem(stash(uid))); localStorage.removeItem(stash(uid)); } catch {}
+      save = { level: 0, moves: [], undos: 0, bay: 0, extra: 0, spent: 0, done: [], stars: {}, ...mine, owner: uid, online: true, seen: true, mute: save.mute };
+      known = new Set(); setup(); wake();
+    }
+    save.owner = uid; keep();
+  },
+  disown(uid) { delete save.owner; save.online = false; keep(); try { localStorage.removeItem(stash(uid)); } catch {} },
+  online(on) { save.online = on; keep(); }, wasOnline: () => save.online,
+};
+
 mute(); setup(); kinds();
 const ro = new ResizeObserver(() => { layout(); buttons(); }); ro.observe($('stage'));
 document.fonts?.ready.then(() => { render(); kinds(); });
 if (!save.seen) { save.seen = true; keep(); $('dHelp').showModal(); }
-wake();
+wake(); Account.init(game);
 }

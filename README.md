@@ -63,6 +63,22 @@ S pomůckou jsou za level nejvýš 2 hvězdičky. Nový začátek levelu počít
 
 K utracení je součet nejlepších výsledků všech levelů a jedna hvězdička za každou opakovanou výhru bez zlepšení. Útrata výsledky levelů nemění. Vrácení zamíchání vrátí i hvězdičky. Každý level jde vyhrát bez pomůcek.
 
+## Přihlášení a žebříček
+
+Přihlášení přes Google je dobrovolné a běží na službě Firebase (bezplatný tarif Spark). Přihlášenému hráči se postup ukládá k účtu a jeho přezdívka, součet hvězdiček a počet vyhraných levelů jsou v žebříčku. Bez přihlášení hra nic neposílá a knihovny Firebase nestahuje.
+
+- Testovací a produkční verze mají žebříček i uložený postup zvlášť (`env/test` a `env/prod` v databázi). Účet Google je společný.
+- Postupy ze dvou zařízení se spojí: u každého levelu platí lepší výsledek.
+- Hvězdičky počítá prohlížeč, takže zdatný hráč si je může připsat. Pravidla databáze hlídají jen to, že každý zapisuje pouze sám za sebe a ve správném tvaru.
+- Dokud je ve `firebase-config.js` hodnota `null`, přihlášení ani žebříček se neukazují.
+
+Nastavení projektu ve [Firebase konzoli](https://console.firebase.google.com/):
+
+1. Vytvoř projekt (Google Analytics nejsou potřeba) a zůstaň na tarifu Spark.
+2. V nastavení projektu přidej webovou aplikaci a její `firebaseConfig` přepiš do `firebase-config.js`.
+3. V **Authentication** zapni na kartě **Sign-in method** poskytovatele **Google** a na kartě **Settings** přidej mezi **Authorized domains** doménu `elba-family.github.io`.
+4. Ve **Firestore** vytvoř databázi v produkčním režimu a na kartu **Rules** vlož obsah `firebase/firestore.rules`. Po každé změně toho souboru je potřeba vložit pravidla znovu.
+
 ## Soubory
 
 | Soubor | Obsah |
@@ -71,6 +87,9 @@ K utracení je součet nejlepších výsledků všech levelů a jedna hvězdičk
 | `levels.js` | 100 levelů, vytváří je `tools/generate.js` |
 | `draw.js` | kreslení města, vozidel a lidí |
 | `game.js` | průběh hry, animace, zvuk a ovládání |
+| `account.js` | přihlášení, žebříček a postup uložený k účtu |
+| `firebase-config.js` | nastavení projektu ve Firebase |
+| `firebase/` | pravidla databáze a jejich test |
 | `tools/generate.js` | generátor levelů, přepíše `levels.js` a `tools/solutions.json`; `node tools/generate.js 51 100` přepočítá jen zadané levely |
 | `tools/build-site.sh` | složí web s produkční a testovací verzí |
 | `tools/test.js` | projde v prohlížeči všechny levely podle uložených řešení |
@@ -86,3 +105,14 @@ npm test
 ```
 
 Části testu jdou pustit zvlášť i souběžně: `node tools/test.js /tmp/snimky ui`, stejně tak `aids`, `levels:1/2` a `levels:2/2` (dílů může být i víc).
+
+Přihlášení, žebříček a pravidla databáze se testují zvlášť proti emulátoru Firebase. Potřebuje Javu 25 a do skutečného projektu nic neposílá:
+
+```sh
+cd firebase
+npm install
+npx playwright install chromium
+npm test
+```
+
+Samotné okno Google emulátor nahrazuje, to je potřeba vyzkoušet na testovací adrese.
