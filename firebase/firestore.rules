@@ -1,5 +1,5 @@
 rules_version = '2';
-// Pravidla databáze. Ve Firebase konzoli se vkládají do Firestore > Rules, otestuje je tools/test-account.js.
+// Pravidla databáze. Ve Firebase konzoli se vkládají do Firestore > Rules, testuje je firebase/test.js.
 service cloud.firestore {
   match /databases/{db}/documents {
     // env je "prod" nebo "test", aby se výsledky z testovací verze nedostaly do ostrého žebříčku
