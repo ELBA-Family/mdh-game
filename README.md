@@ -6,6 +6,19 @@ Hra MHD je logická hra pro webový prohlížeč. Z parkoviště posíláš bare
 
 Otevři `index.html` v prohlížeči. Hra nic neinstaluje ani nesestavuje.
 
+## Online
+
+| Verze | Adresa | Co na ní běží |
+| --- | --- | --- |
+| Produkční | https://elba-family.github.io/mdh-game/ | poslední vydaný release |
+| Testovací | https://elba-family.github.io/mdh-game/test/ | aktuální větev `main` |
+
+Změna sloučená do `main` se sama nasadí na testovací adresu. Do produkce ji dostaneš vydáním: [nový release](https://github.com/ELBA-Family/mdh-game/releases/new), nový tag (například `v1.0`) nad větví `main` a **Publish release**.
+
+Zpět ke starší verzi se vrátíš tak, že u jejího releasu zapneš **Set as the latest release**.
+
+Nasazení dělá `.github/workflows/pages.yml`. V nastavení repozitáře musí být v části Pages jako zdroj zvolené **GitHub Actions**.
+
 ## Pravidla
 
 - Vozidlo vyjede ve směru šipky, jen když mu nic nestojí v cestě.
@@ -22,6 +35,7 @@ Otevři `index.html` v prohlížeči. Hra nic neinstaluje ani nesestavuje.
 | `draw.js` | kreslení města, vozidel a lidí |
 | `game.js` | průběh hry, animace, zvuk a ovládání |
 | `tools/generate.js` | generátor levelů, přepíše `levels.js` a `tools/solutions.json` |
+| `tools/build-site.sh` | složí web s produkční a testovací verzí |
 | `tools/test.js` | projde v prohlížeči všechny levely podle uložených řešení |
 
 ## Test

@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), E = Engine, cv = $('view'), g = cv.getContext('2d'), bg = document.createElement('canvas');
-const SAVE = 'hra-mhd-1', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SAVE = 'hra-mhd-1' + (location.pathname.includes('/test/') ? '-test' : ''), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HEADX = [18, 26], PER = 15, SEE = 43; // fronta: 15 lidí v řadě do hada, vidět je prvních 43
 let save = { level: 0, moves: [], done: [], mute: false, seen: false };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch {}

@@ -1,0 +1,55 @@
+# Nasazení na GitHub Pages: /test/ je hlavní větev, kořen webu je poslední vydaný release.
+# Pokaždé se skládá celý web, protože Pages nahrazují vždy všechno najednou.
+name: Nasazení webu
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [released, edited, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Release běží nad tagem, ale Pages dovolují nasazovat jen z hlavní větve. Proto se nasazení spustí znovu nad ní.
+  release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Složit web
+        run: |
+          tag=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          echo "Produkční verze: ${tag:-zatím žádná}"
+          bash tools/build-site.sh _site "$tag"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
