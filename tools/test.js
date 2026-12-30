@@ -2,12 +2,13 @@
 // node tools/test.js [složka na snímky] [část]: ui, aids nebo levels:1/2 (první polovina levelů). Bez části běží vše.
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const root = path.join(__dirname, '..'), sol = require('./solutions.json'), E = require('../engine.js'), LEVELS = require('../levels.js'), part = process.argv[3] || '', out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'hra-mhd-'));
-const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url)); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': f.endsWith('js') ? 'text/javascript' : 'text/html' }); r.end(d); }); }).listen(0, async () => {
+let rev = ''; // verze v adresách skriptů, jako ji přidává build-site.sh; stránka se smí držet v mezipaměti jako na GitHub Pages
+const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : path.basename(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': f.endsWith('js') ? 'text/javascript' : 'text/html', 'cache-control': 'max-age=600' }); r.end(rev && f.endsWith('html') ? String(d).replace(/\.js"/g, `.js?v=${rev}"`) : d); }); }).listen(0, async () => {
   const url = 'http://localhost:' + srv.address().port, br = await chromium.launch(), errs = [];
   const open = async (o, s) => { const c = await br.newContext(o); if (s) await c.addInitScript(s => { if (!localStorage.getItem('hra-mhd-1')) localStorage.setItem('hra-mhd-1', JSON.stringify(s)); }, s); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto(url); return p; };
   const phone = { viewport: { width: 390, height: 700 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
   const shot = (p, n) => p.screenshot({ path: path.join(out, n + '.png') });
-  let p, starsOk = true, aidsOk = true, res = [];
+  let p, starsOk = true, freshOk = true, aidsOk = true, res = [];
   if (!part || part === 'ui') {
   p = await open(phone); await shot(p, 'help'); await p.click('#dHelp [data-close]'); await shot(p, 'l1');
   p = await open(phone, { level: 19, moves: sol[19].slice(0, 3), done: [0, 1, 2], seen: true, mute: true }); await p.waitForTimeout(500); await shot(p, 'l20');
@@ -31,6 +32,13 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   for (const undos of [3, 2, 0, 1]) await play(undos);
   await p.click('#pick'); stars.push(await p.textContent('#total')); await shot(p, 'stars-levels');
   starsOk = stars.join() === '1/1,2/2,3/3,2/3,Nasbíráno hvězdiček: 4 z 300'; console.log('hvězdičky:', starsOk, stars.join());
+  // nová verze: nabídne se po návratu do hry, Obnovit ji načte a rozehraná hra zůstane
+  rev = 'aaa1111'; p = await open({ ...phone, viewport: { width: 340, height: 600 } }, { level: 19, moves: sol[19].slice(0, 3), done: [], seen: true, mute: true });
+  const back = async () => { await p.evaluate(() => { const t = Date.now() + 120e3; Date.now = () => t; document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(500); return p.isVisible('#fresh'); };
+  const same = await back(); rev = 'bbb2222'; const offered = await back(); await shot(p, 'fresh');
+  await Promise.all([p.waitForEvent('load'), p.click('#reload')]); await p.waitForTimeout(500);
+  freshOk = !same && offered && !await p.isVisible('#fresh') && await p.evaluate(() => !!document.querySelector('script[src="game.js?v=bbb2222"]') && JSON.parse(localStorage.getItem('hra-mhd-1')).moves.length === 3);
+  console.log('nová verze:', freshOk); rev = '';
   }
   if (!part || part === 'aids') {
     // kužely, otazníky a pomůcky
@@ -104,6 +112,6 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
     console.log('vyhrané levely:', res.filter(Boolean).length, '/', all);
   }
   console.log('chyby:', errs); console.log('snímky:', out);
-  if (errs.length || !starsOk || !aidsOk || !res.every(Boolean)) process.exitCode = 1;
+  if (errs.length || !starsOk || !freshOk || !aidsOk || !res.every(Boolean)) process.exitCode = 1;
   await br.close(); srv.close();
 });

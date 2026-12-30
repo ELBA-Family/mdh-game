@@ -21,6 +21,9 @@ header button:hover{background:#4b5086}
 header button:disabled{opacity:.4;cursor:default}
 header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #pick{margin-right:auto;font-weight:800;padding:3px 14px 0;white-space:nowrap}
+#fresh{flex:none;display:flex;align-items:center;justify-content:center;gap:12px;padding:6px 12px;background:#ffc93c;font-weight:800;line-height:1.2}
+#fresh span{padding-top:3px}
+#fresh button{flex:none;min-height:44px;border-radius:10px;background:var(--ink);color:#fff;padding:3px 16px 0}
 main{flex:1;position:relative;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cars button{position:absolute;background:none;border-radius:10px;padding:0}
@@ -101,6 +104,7 @@ header .st{fill:#ffc93c;stroke:none}
   <button id="sound" aria-label="Zvuk" title="Zvuk"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button>
   <button id="help" aria-label="Jak se hraje" title="Jak se hraje"><svg viewBox="0 0 24 24"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.200c-1 .5-1.5 1.100-1.5 2.300M12 18.5v.1"/></svg></button>
 </header>
+<div id="fresh" role="status" hidden><span>Je tu nová verze hry. Rozehraná hra ti zůstane.</span><button id="reload">Obnovit</button></div>
 <main id="stage">
   <canvas id="view" aria-hidden="true"></canvas>
   <div id="cars"></div>
