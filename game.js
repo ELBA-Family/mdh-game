@@ -1,0 +1,262 @@
+{
+const $ = id => document.getElementById(id), E = Engine, cv = $('view'), g = cv.getContext('2d'), bg = document.createElement('canvas');
+const SAVE = 'hra-mhd-1', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HEADX = [18, 26], PER = 15, SEE = 43; // fronta: 15 lidí v řadě do hada, vidět je prvních 43
+let save = { level: 0, moves: [], done: [], mute: false, seen: false };
+try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch {}
+if (!LEVELS[save.level]) save.level = 0;
+const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch {} };
+
+let lv, cars, stops, qi, shift, walkers, bits, over, tick, cell, gx, gy, scale = 1, ox = 0, oy = 0, last = 0, running = false, endTimer = 0;
+
+/* ---------- zvuk ---------- */
+let ac;
+function beep(f, d = .09, type = 'triangle', v = .12, to = f, at = 0) {
+  if (save.mute) return;
+  try {
+    ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime + at;
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + d);
+    a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(a).connect(ac.destination); o.start(t); o.stop(t + d);
+  } catch {}
+}
+
+/* ---------- stav ---------- */
+const slotX = i => W / lv.slots * (i + .5), slotY = (BAY0 + BAY1) / 2, slotU = 29;
+function setup() {
+  clearTimeout(endTimer); $('dEnd').close();
+  lv = E.load(LEVELS[save.level]);
+  let st = E.replay(lv, save.moves);
+  if (!st || E.won(lv, st)) { save.moves = []; st = E.start(lv); }
+  cell = Math.min(LOT.w / lv.w, LOT.h / lv.h, 52);
+  gx = LOT.x + (LOT.w - lv.w * cell) / 2; gy = LOT.y + (LOT.h - lv.h * cell) / 2;
+  cars = lv.cars.map(v => {
+    const n = v.len / 2, h = v.d % 2;
+    return { ...v, x: gx + (v.x + (h ? .5 : n)) * cell, y: gy + (v.y + (h ? n : .5)) * cell, cx: v.x, cy: v.y, a: v.d * Math.PI / 2, u: cell, state: 'park', fill: 0, sit: 0, bump: null, wig: 0 };
+  });
+  for (const id of st.gone) cars[id].state = 'gone';
+  stops = []; // v pořadí vyslání
+  st.stops.forEach((s, i) => { Object.assign(cars[s.id], { state: 'wait', slot: i, fill: s.fill, sit: s.fill, x: slotX(i), y: slotY, a: -Math.PI / 2, u: slotU }); stops.push(cars[s.id]); });
+  qi = st.qi; shift = 0; walkers = []; bits = []; over = ''; tick = 0;
+  $('pick').textContent = `Level ${save.level + 1}`;
+  say(save.level === 0 && !save.moves.length ? 'Klepni na modrý autobus.' : '');
+  layout(); buttons(); keep();
+  if (E.lost(lv, st)) finish('lost');
+}
+const parked = o => cars[o.id].state === 'park';
+
+function tap(id) {
+  const c = cars[id];
+  if (c.state !== 'park' || over) return;
+  const v = lv.cars[id], b = E.blocker(lv, v, parked);
+  if (b) {
+    const free = b.gap * cell + (v.len - BODY[v.t][0]) * cell * .5;
+    c.bump = { t: 0, d: Math.max(5, free) }; cars[b.id].hit = .16; beep(150, .16, 'square', .06, 90, .1);
+    say('V cestě stojí jiné vozidlo.', 1600); wake(); return;
+  }
+  const taken = new Set(stops.map(s => s.slot)); let slot = 0; while (taken.has(slot)) slot++;
+  if (slot >= lv.slots) { c.wig = .4; say('Všechna stání jsou obsazená.', 1600); beep(150, .14, 'square', .05, 110); wake(); return; }
+  save.moves.push(id); keep();
+  c.state = 'drive'; c.slot = slot; c.path = route(c, slot); c.s = 0; c.u0 = c.u; stops.push(c); c.bump = null;
+  beep(170, .3, 'sawtooth', .035, 330);
+  say(save.level === 0 && save.moves.length === 1 ? 'Teď pošli červené auto, ať uvolní cestu dalším modrým.' : '');
+  buttons(); wake();
+}
+
+/* ---------- cesty ---------- */
+function route(c, slot) {
+  const sx = slotX(slot), p = [[c.x, c.y]], top = ROAD.t;
+  if (c.d === 3) p.push([c.x, top]);
+  else if (c.d === 1) { const side = (sx + c.x) / 2 < W / 2 ? ROAD.l : ROAD.r; p.push([c.x, ROAD.b], [side, ROAD.b], [side, top]); }
+  else { const side = c.d ? ROAD.l : ROAD.r; p.push([side, c.y], [side, top]); }
+  if (Math.abs(p[p.length - 1][0] - sx) < 12) p[p.length - 1] = [p[p.length - 1][0], top];
+  p.push([sx, top], [sx, slotY]);
+  return smooth(p);
+}
+function smooth(p) {
+  const pts = [p[0]], add = (x, y) => pts.push([x, y]);
+  for (let i = 1; i < p.length - 1; i++) {
+    const [a, b, c] = [p[i - 1], p[i], p[i + 1]], la = Math.hypot(b[0] - a[0], b[1] - a[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    if (la < 1 || lc < 1) continue;
+    const r = Math.min(24, la / 2, lc / 2), s = [b[0] + (a[0] - b[0]) * r / la, b[1] + (a[1] - b[1]) * r / la], e = [b[0] + (c[0] - b[0]) * r / lc, b[1] + (c[1] - b[1]) * r / lc];
+    for (let k = 0; k <= 8; k++) { const t = k / 8, q = 1 - t; add(q * q * s[0] + 2 * q * t * b[0] + t * t * e[0], q * q * s[1] + 2 * q * t * b[1] + t * t * e[1]); }
+  }
+  add(...p[p.length - 1]);
+  const d = [0]; for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, d, len: d[d.length - 1] };
+}
+function at(path, s) {
+  s = Math.max(0, Math.min(path.len, s)); let i = 1; while (i < path.d.length - 1 && path.d[i] < s) i++;
+  const w = path.d[i] - path.d[i - 1] || 1, t = (s - path.d[i - 1]) / w, a = path.pts[i - 1], b = path.pts[i];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+function follow(c) {
+  const k = c.path, half = Math.min(BODY[c.t][0] * c.u * .3, 26), [x, y] = at(k, c.s), f = at(k, c.s + half), r = at(k, c.s - half);
+  c.x = x; c.y = y; c.a = Math.atan2(f[1] - r[1], f[0] - r[0]);
+}
+function manAt(i) { // místo ve frontě, i může být i desetinné
+  const spot = n => { const row = Math.floor(n / PER), k = n % PER; return [HEADX[0] + (row % 2 ? PER - 1 - k : k) * HEADX[1], 104 - row * 28]; };
+  const a = Math.floor(i), p = spot(a), q = spot(a + 1), t = i - a;
+  return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+}
+
+/* ---------- běh hry ---------- */
+function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+function frame(now) {
+  const dt = Math.min(.04, (now - last) / 1000) * (calm ? 8 : 1); last = now;
+  const busy = step(dt); render();
+  if (busy) requestAnimationFrame(frame); else running = false;
+}
+function step(dt) {
+  let busy = false;
+  for (const c of cars) {
+    if (c.bump) { c.bump.t += dt * 4.5; if (c.bump.t >= 1) c.bump = null; busy = true; }
+    if (c.hit > 0) { c.hit -= dt; if (c.hit <= 0) { c.hit = 0; c.wig = .3; } busy = true; }
+    if (c.wig > 0) { c.wig = Math.max(0, c.wig - dt); busy = true; }
+    if (c.state === 'drive') {
+      busy = true; const left = c.path.len - c.s; c.s += dt * Math.min(780, 200 + c.s * 5, 130 + left * 7);
+      c.u = c.u0 + (slotU - c.u0) * Math.min(1, c.s / c.path.len); follow(c);
+      if (c.s >= c.path.len - .5) { c.state = 'wait'; c.x = slotX(c.slot); c.y = slotY; c.a = -Math.PI / 2; c.u = slotU; }
+    } else if (c.state === 'leave') {
+      busy = true; c.s += dt * Math.min(800, 160 + c.s * 5); follow(c); if (c.s >= c.path.len) c.state = 'gone';
+    }
+  }
+  if (shift > 0) { shift = Math.max(0, shift - dt * (6 + shift * 7)); busy = true; }
+  tick -= dt;
+  if (tick <= 0 && qi < lv.queue.length) {
+    // Stejné pravidlo jako v engine.js: přednost má dříve vyslané vozidlo, i když ještě přijíždí.
+    const c = stops.find(s => s.fill < s.cap && s.c === lv.queue[qi]);
+    if (c && c.state === 'wait') {
+      const [x, y] = manAt(Math.min(shift, 3)); walkers.push({ c, n: qi, x, y, t: 0 });
+      c.fill++; qi++; shift++; tick = .085; beep(420 + c.fill * 45, .07, 'sine', .07); busy = true;
+    }
+  }
+  for (const w of walkers) { w.t += dt * 3.2; if (w.t >= 1) { w.c.sit++; if (w.c.sit === w.c.cap) depart(w.c); } busy = true; }
+  walkers = walkers.filter(w => w.t < 1);
+  for (const b of bits) { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 420 * dt; } bits = bits.filter(b => b.t > 0); if (bits.length) busy = true;
+  if (!over && !walkers.length && !stops.some(s => s.state === 'drive') && !cars.some(c => c.state === 'leave')) {
+    if (qi === lv.queue.length) finish('won');
+    else if (stops.length === lv.slots && !stops.some(s => s.c === lv.queue[qi])) finish('lost');
+    if (over) busy = true;
+  }
+  return busy || (qi < lv.queue.length && stops.some(s => s.fill < s.cap && s.c === lv.queue[qi]));
+}
+function depart(c) {
+  stops.splice(stops.indexOf(c), 1); c.state = 'leave'; c.s = 0;
+  c.path = smooth([[c.x, c.y], [c.x, LANE], [Math.max(W, (cv.clientWidth - ox) / scale) + 90, LANE]]);
+  beep(520, .11, 'square', .05); beep(660, .16, 'square', .05, 660, .12);
+}
+function finish(how) {
+  over = how;
+  const left = lv.queue.length - qi, next = save.level + 1;
+  if (how === 'won') {
+    if (!save.done.includes(save.level)) save.done.push(save.level);
+    [523, 659, 784, 1047].forEach((f, i) => beep(f, .2, 'triangle', .12, f, i * .1));
+    if (!calm) for (let i = 0; i < 90; i++) bits.push({ x: 200 + (Math.random() - .5) * 240, y: 330, vx: (Math.random() - .5) * 420, vy: -260 - Math.random() * 330, t: 1.1 + Math.random() * .6, c: i % 4, r: Math.random() * 3 });
+    $('endT').textContent = 'Všichni jsou odvezeni';
+    $('endP').textContent = next < LEVELS.length ? `Level ${next} máš hotový.` : 'Dohrál jsi poslední level. Gratuluji!';
+    $('endA').textContent = 'Hrát znovu'; $('endA').onclick = restart;
+    $('endB').textContent = next < LEVELS.length ? 'Další level' : 'Vybrat level';
+    $('endB').onclick = () => next < LEVELS.length ? go(next) : ($('dEnd').close(), openLevels());
+    say('');
+  } else {
+    beep(260, .3, 'sawtooth', .06, 110);
+    $('endT').textContent = 'Zastávka je ucpaná';
+    $('endP').textContent = `První v řadě potřebuje ${COL[lv.queue[qi]].acc} vozidlo, ale všechna stání jsou obsazená. Ve frontě zbývá lidí: ${left}.`;
+    $('endA').textContent = 'Začít znovu'; $('endA').onclick = restart;
+    $('endB').textContent = 'Vrátit tah'; $('endB').onclick = undo;
+  }
+  keep(); buttons();
+  endTimer = setTimeout(() => { if (!$('dEnd').open) $('dEnd').showModal(); }, how === 'won' ? 900 : 700);
+}
+function undo() { if (over === 'won' || !save.moves.length) return; save.moves.pop(); setup(); }
+function restart() { save.moves = []; setup(); }
+function go(i) { save.level = i; save.moves = []; setup(); }
+
+/* ---------- vykreslení ---------- */
+function layout() {
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(3, devicePixelRatio || 1); if (!w || !h) return;
+  for (const c of [cv, bg]) { c.width = w * dpr; c.height = h * dpr; }
+  scale = Math.min((w - 8) / W, (h - 6) / H, 1.5); ox = (w - W * scale) / 2; oy = Math.max(0, Math.min((h - H * scale) / 2, 60));
+  const b = bg.getContext('2d'); b.setTransform(dpr * scale, 0, 0, dpr * scale, ox * dpr, oy * dpr);
+  drawCity(b, lv, cell, gx, gy, -ox / scale, (w - ox) / scale, -oy / scale, (h - oy) / scale);
+  g.setTransform(dpr * scale, 0, 0, dpr * scale, ox * dpr, oy * dpr);
+  $('msg').style.top = oy + (ROAD.t - 19) * scale + 'px';
+  render();
+}
+function render() {
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bg, 0, 0); g.restore();
+  // pruh celé fronty
+  const n = lv.queue.length, rest = n - qi, x0 = 12, full = W - 24;
+  g.fillStyle = '#23264a'; rr(g, x0 - 3, 5, full + 6, 23, 8); g.fill();
+  g.save(); rr(g, x0, 8, full, 17, 5); g.clip();
+  g.font = '800 13px Overpass,"Trebuchet MS",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = qi, x = x0; i < n;) {
+    let j = i; while (j < n && lv.queue[j] === lv.queue[i]) j++;
+    const w = (j - i) * full / n, c = lv.queue[i];
+    g.fillStyle = COL[c].base; g.fillRect(x, 8, w - 1.2, 17);
+    if (w > (j - i > 9 ? 17 : 9.5)) { g.fillStyle = c === 2 ? '#3a2500' : '#fff'; g.fillText(j - i, x + w / 2 - .5, 17.6); }
+    x += w; i = j;
+  }
+  g.restore();
+  // lidé ve frontě, zadní řada první
+  for (let k = Math.min(rest, SEE) - 1; k >= 0; k--) { const p = manAt(Math.min(k + shift, PER * 3 - 1)); drawMan(g, lv.queue[qi + k], p[0], p[1], .92, qi + k); }
+  if (rest > SEE) {
+    const s = `+${rest - SEE}`; g.fillStyle = '#23264a'; rr(g, 352, 34, 40, 21, 10); g.fill();
+    g.fillStyle = '#fff'; g.font = '800 14px Overpass,"Trebuchet MS",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 372, 45.5);
+  }
+  for (const c of cars) if (c.state === 'park') {
+    let { x, y } = c, a = c.a;
+    if (c.bump) { const t = c.bump.t, f = (t < .45 ? t / .45 : (1 - t) / .55) * c.bump.d; x += E.DX[c.d] * f; y += E.DY[c.d] * f; }
+    if (c.wig > 0) a += Math.sin(c.wig * 42) * .07 * Math.min(1, c.wig * 5);
+    drawCar(g, c.t, c.c, x, y, a, c.u);
+  }
+  for (const c of cars) if (c.state === 'wait') {
+    drawCar(g, c.t, c.c, c.x, c.y, c.a, c.u, { fill: c.sit });
+    const s = `${c.sit}/${c.cap}`, bx = c.x + 33; g.font = '800 14px Overpass,"Trebuchet MS",sans-serif';
+    g.fillStyle = '#fff'; rr(g, bx - 18, slotY - 11, 37, 22, 8); g.fill(); g.fillStyle = '#23264a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, bx + .5, slotY + 1.5);
+  }
+  for (const c of cars) if (c.state === 'drive' || c.state === 'leave') drawCar(g, c.t, c.c, c.x, c.y, c.a, c.u, { fill: c.sit });
+  for (const w of walkers) { const t = w.t, ty = w.c.y - BODY[w.c.t][0] * slotU * .3; drawMan(g, w.c.c, w.x + (w.c.x - w.x) * t, w.y + (ty - w.y) * t - Math.sin(t * 3.14) * 9, .92 * (1 - .4 * t), w.n); }
+  for (const b of bits) { g.save(); g.translate(b.x, b.y); g.rotate(b.r + b.t * 7); g.globalAlpha = Math.min(1, b.t * 3); g.fillStyle = COL[b.c].base; g.fillRect(-4, -2.5, 8, 5); g.restore(); }
+  if (save.level === 0 && !over) { // ukazatel v prvním levelu
+    const c = cars[save.moves.length]; if (c && c.state === 'park') { g.strokeStyle = '#fff'; g.lineWidth = 3.5; const l = c.len * cell / 2 + 3, b = cell / 2 + 3; rr(g, c.x - b, c.y - l, b * 2, l * 2, 12); g.stroke(); }
+  }
+}
+const FACE = ['doprava', 'dolů', 'doleva', 'nahoru'];
+function buttons() { // průhledná tlačítka nad vozidly: klepnutí, klávesnice i čtečka
+  const box = $('cars');
+  if (box.children.length !== cars.length || box.dataset.lv !== String(save.level)) { box.dataset.lv = save.level; box.innerHTML = cars.map(c => `<button data-id="${c.id}"></button>`).join(''); }
+  for (const c of cars) {
+    const b = box.children[c.id], h = c.d % 2, v = lv.cars[c.id];
+    b.hidden = c.state !== 'park'; if (b.hidden) continue;
+    b.setAttribute('aria-label', `${E.TYPES[c.t].name}, ${COL[c.c].name}, ${c.cap} míst, směr ${FACE[c.d]}`);
+    Object.assign(b.style, { left: ox + (gx + v.x * cell) * scale + 'px', top: oy + (gy + v.y * cell) * scale + 'px', width: (h ? 1 : c.len) * cell * scale + 'px', height: (h ? c.len : 1) * cell * scale + 'px' });
+  }
+  $('undo').disabled = !save.moves.length || over === 'won'; $('again').disabled = !save.moves.length;
+}
+let msgT;
+function say(t, ms) { clearTimeout(msgT); const m = $('msg'); if (t) m.textContent = t; m.classList.toggle('on', !!t); if (ms) msgT = setTimeout(() => m.classList.remove('on'), ms); }
+
+/* ---------- ovládání ---------- */
+function openLevels() {
+  $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" class="${save.done.includes(i) ? 'done' : ''}" ${i === save.level ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}${save.done.includes(i) ? ', vyhraný' : ''}">${i + 1}</button>`).join('');
+  $('dLevels').showModal();
+}
+$('cars').addEventListener('click', e => { const b = e.target.closest('button'); if (b) tap(+b.dataset.id); });
+$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('dLevels').close(); go(+b.dataset.i); } });
+$('pick').onclick = openLevels; $('undo').onclick = undo; $('again').onclick = restart; $('help').onclick = () => $('dHelp').showModal();
+const mute = () => { $('sound').querySelector('.on').style.display = save.mute ? 'none' : ''; $('sound').setAttribute('aria-pressed', !save.mute); };
+$('sound').onclick = () => { save.mute = !save.mute; mute(); keep(); beep(600); };
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+$('dEnd').addEventListener('cancel', e => e.preventDefault());
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); } });
+
+$('kinds').innerHTML = E.TYPES.map(t => `<div><canvas width="330" height="102"></canvas><span>${t.name}</span><b>${t.cap} ${t.cap < 5 ? 'místa' : 'míst'}</b></div>`).join('');
+const kinds = () => E.TYPES.forEach((t, i) => { const k = $('kinds').children[i].firstChild.getContext('2d'); k.setTransform(3, 0, 0, 3, 0, 0); k.clearRect(0, 0, 110, 34); drawCar(k, i, i % 4, 54, 16, 0, 27); });
+mute(); setup(); kinds();
+const ro = new ResizeObserver(() => { layout(); buttons(); }); ro.observe($('stage'));
+document.fonts?.ready.then(() => { render(); kinds(); });
+if (!save.seen) { save.seen = true; keep(); $('dHelp').showModal(); }
+wake();
+}
