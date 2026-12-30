@@ -69,6 +69,7 @@ Přihlášení přes Google je dobrovolné a běží na službě Firebase (bezpl
 
 - Testovací a produkční verze mají žebříček i uložený postup zvlášť (`env/test` a `env/prod` v databázi). Účet Google je společný.
 - Postupy ze dvou zařízení se spojí: u každého levelu platí lepší výsledek.
+- K účtu se ukládá i aktuální level a rozehraná hra (`games` v databázi). Na dalším zařízení se pokračuje v té novější.
 - Hvězdičky počítá prohlížeč, takže zdatný hráč si je může připsat. Pravidla databáze hlídají jen to, že každý zapisuje pouze sám za sebe a ve správném tvaru.
 - Dokud je ve `firebase-config.js` hodnota `null`, přihlášení ani žebříček se neukazují.
 

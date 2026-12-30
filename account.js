@@ -3,7 +3,7 @@
 const Account = (() => {
 const $ = id => document.getElementById(id), CDN = 'https://www.gstatic.com/firebasejs/13.5.1/', TOP = 50;
 const ENV = location.hostname === 'elba-family.github.io' && !location.pathname.includes('/test/') ? 'prod' : 'test';
-let game, sdk, auth, db, A, F, state = 'load', user = null, nick = '', stale = false, running = null, again = false, arming = false;
+let game, sdk, auth, db, A, F, state = 'load', user = null, nick = '', stale = false, running = null, again = false, arming = false, timer = 0;
 
 /* ---------- postup ---------- */
 // Postup je { stars: '3021…' (číslice za level), extra, spent }. Spojením dvou zařízení se nikdy nic neztratí.
@@ -49,9 +49,23 @@ async function push() {
     });
     if (user?.uid !== uid || state !== 'in') return;
     if (now) game.adopt(now); else { state = 'nick'; nick = ''; }
-    stale = false;
+    stale = false; if (now) await play(true);
   } catch (e) { console.warn('Postup se neuložil:', e); stale = true; }
 }
+
+// Rozehraná hra je zvlášť, protože se mění s každým tahem. Platí ta novější.
+async function play(pull) {
+  clearTimeout(timer); timer = 0;
+  if (state !== 'in') return;
+  const uid = user.uid, r = ref('games', uid);
+  try {
+    const there = pull && (await F.getDoc(r)).data();
+    if (user?.uid !== uid || state !== 'in') return;
+    const here = game.current();
+    if (there && there.at > here.at) game.resume(there); else if (!there || there.at < here.at) await F.setDoc(r, here);
+  } catch (e) { console.warn('Rozehraná hra se neuložila:', e); if (e.code !== 'permission-denied') stale = true; }
+}
+const later = () => { if (state === 'in') { clearTimeout(timer); timer = setTimeout(play, 1500); } };
 
 /* ---------- okno ---------- */
 const say = t => { $('acMsg').textContent = t; };
@@ -99,7 +113,7 @@ async function act(f) {
 }
 const google = () => { const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return p; };
 const signIn = () => act(async () => { await A.signInWithPopup(auth, google()); await enter(); if (state === 'nick') { $('acNick').value = ''; show(); $('acNick').focus(); } });
-const signOut = () => act(async () => { await sync(); await A.signOut(auth); user = null; nick = ''; stale = false; state = 'out'; game.online(false); });
+const signOut = () => act(async () => { await sync(); clearTimeout(timer); await A.signOut(auth); user = null; nick = ''; stale = false; state = 'out'; game.online(false); });
 const rename = () => { $('acNick').value = nick; state = 'nick'; show(); $('acNick').focus(); };
 const setNick = () => act(async () => {
   const n = $('acNick').value.normalize('NFC').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim(), uid = user.uid;
@@ -113,7 +127,9 @@ const remove = () => act(async () => {
   const uid = user.uid, b = F.writeBatch(db); state = 'load';
   try {
     for (const env of ['prod', 'test']) for (const kind of ['players', 'saves']) b.delete(F.doc(db, 'env', env, kind, uid));
-    await b.commit(); await A.deleteUser(user);
+    await b.commit();
+    for (const env of ['prod', 'test']) await F.deleteDoc(F.doc(db, 'env', env, 'games', uid)).catch(e => { if (e.code !== 'permission-denied') throw e; }); // starší pravidla rozehrané hry neznají, takže tam žádná není
+    await A.deleteUser(user);
   } catch (e) { arming = false; await enter().catch(() => {}); throw e; }
   arming = false; user = null; nick = ''; stale = false; state = 'out'; game.disown(uid); say('Účet i výsledky v žebříčku jsou smazané. Postup v tomhle prohlížeči ti zůstal.');
 });
@@ -125,7 +141,8 @@ function init(g) {
   $('acDel').onclick = () => { arming = true; show(); $('acNo').focus(); }; $('acNo').onclick = () => { arming = false; show(); $('acDel').focus(); }; $('acYes').onclick = remove;
   $('ac-nick').onsubmit = e => { e.preventDefault(); setNick(); };
   addEventListener('online', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); else if (timer) play(); });
   if (game.wasOnline()) load().then(enter).then(show).catch(e => console.warn(e));
 }
-return { init, sync, join, score };
+return { init, sync, later };
 })();

@@ -125,7 +125,7 @@ header .st{fill:#ffc93c;stroke:none}
     <div id="ac-load"><p>Připojuji…</p></div>
     <div id="ac-out" hidden><p>Přihlas se a soutěž s ostatními. Postup se ti uloží k účtu, takže budeš mít stejný na mobilu i počítači.</p><div class="row"><button id="acIn" class="main">Přihlásit se přes Google</button></div></div>
     <form id="ac-nick" hidden><label for="acNick">Přezdívka do žebříčku</label><input id="acNick" minlength="2" maxlength="20" required autocomplete="off"><small>Uvidí ji každý, kdo hru otevře.</small><div class="row"><button class="main">Uložit přezdívku</button></div></form>
-    <div id="ac-in" hidden><p>Hraješ jako <b id="acWho"></b>.</p><p id="acStale" hidden>Poslední výsledky se zatím neuložily k účtu. Zkusím to znovu, až budeš online.</p>
+    <div id="ac-in" hidden><p>Hraješ jako <b id="acWho"></b>. Hotové levely, hvězdičky i rozehraná hra se ukládají k účtu.</p><p id="acStale" hidden>Poslední výsledky se zatím neuložily k účtu. Zkusím to znovu, až budeš online.</p>
       <div id="acTools" class="row"><button id="acRename">Změnit přezdívku</button><button id="acOut">Odhlásit se</button><button id="acDel" class="del">Smazat účet</button></div>
       <div id="acSure" hidden><p>Opravdu smazat účet? Zmizí z žebříčku i s uloženým postupem a nejde to vrátit. Google tě ještě jednou požádá o přihlášení.</p><div class="row"><button id="acNo">Nechat účet</button><button id="acYes" class="del">Smazat natrvalo</button></div></div></div>
     <p id="acMsg" role="alert"></p>
@@ -133,7 +133,7 @@ header .st{fill:#ffc93c;stroke:none}
   <details><summary>Co se o tobě ukládá</summary>
     <p>Bez přihlášení se výsledky nikam neposílají a zůstávají jen v tomhle prohlížeči.</p>
     <p>Po přihlášení předá Google službě Firebase, kterou hra používá, tvoje jméno, e-mail a adresu profilové fotky. Vidí je jen správce hry a slouží pouze k přihlášení.</p>
-    <p>K účtu se ukládá přezdívka, hvězdičky za levely a utracené hvězdičky. V žebříčku je veřejně jen přezdívka, součet hvězdiček a počet vyhraných levelů.</p>
+    <p>K účtu se ukládá přezdívka, hvězdičky za levely, utracené hvězdičky a rozehraný level. V žebříčku je veřejně jen přezdívka, součet hvězdiček a počet vyhraných levelů.</p>
     <p>Všechno smažeš tlačítkem Smazat účet. S dotazem se ozvi <a href="https://github.com/ELBA-Family/mdh-game/issues">na stránce projektu</a>.</p>
   </details>
   <div class="row"><button data-close>Zavřít</button></div></dialog>

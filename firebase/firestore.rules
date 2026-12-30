@@ -33,6 +33,16 @@ service cloud.firestore {
         allow get, delete: if mine(uid);
         allow create, update: if mine(uid) && valid(request.resource.data);
       }
+
+      // Rozehraná hra, vidí ji jen hráč sám. at je čas poslední změny.
+      match /games/{uid} {
+        function valid(g) {
+          return g.keys().hasOnly(['at', 'game']) && g.keys().hasAll(['at', 'game'])
+            && g.at is int && g.at >= 0 && g.game is string && g.game.size() <= 20000;
+        }
+        allow get, delete: if mine(uid);
+        allow create, update: if mine(uid) && valid(request.resource.data);
+      }
     }
   }
 }
