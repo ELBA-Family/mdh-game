@@ -97,7 +97,7 @@ function tap(id) {
   const taken = new Set(stops.map(s => s.slot)); let slot = 0; while (taken.has(slot) || E.closed(lv, slot, sent())) slot++;
   if (slot >= lv.slots) { c.wig = .4; say('Všechna stání jsou obsazená.', 1600); beep(150, .14, 'square', .05, 110); wake(); return; }
   const room = E.room(lv, sent());
-  save.moves.push(id); keep();
+  save.moves.push(id); touch();
   c.state = 'drive'; c.slot = slot; c.path = route(c, slot); c.s = 0; c.u0 = c.u; stops.push(c); c.bump = null;
   beep(170, .3, 'sawtooth', .035, 330);
   for (const [locked, key] of lv.locks) if (key === id) { cars[locked].wig = .4; beep(880, .1, 'square', .04, 1320, .1); }
@@ -221,20 +221,20 @@ function finish(how) {
   }
   $('endC').hidden = how === 'won' || save.bay > 0 || purse() < BAY;
   $('endS').hidden = how !== 'won';
-  keep(); buttons(); if (how === 'won') Account.sync();
+  keep(); buttons(); if (how === 'won') { touch(); Account.sync(); }
   endTimer = setTimeout(() => { if (!$('dEnd').open) $('dEnd').showModal(); }, how === 'won' ? 900 : 700);
 }
 function undo() { if (over === 'won' || !save.moves.length) return; 
-  const had = rate(save.undos); if (Array.isArray(save.moves.pop())) save.spent -= MIX; save.undos++; setup(); wake();
+  const had = rate(save.undos); if (Array.isArray(save.moves.pop())) save.spent -= MIX; save.undos++; touch(); setup(); wake();
   const now = rate(save.undos); if (now < had) say(`Za tenhle pokus teď můžeš získat nejvýš ${now === 2 ? 'dvě hvězdičky' : 'jednu hvězdičku'}.`, 2600);
 }
-function restart() { fresh(); setup(); wake(); }
-function go(i) { save.level = i; fresh(); setup(); wake(); }
+function restart() { fresh(); touch(); setup(); wake(); }
+function go(i) { save.level = i; fresh(); touch(); setup(); wake(); }
 
 /* ---------- pomůcky ---------- */
 function addBay() {
   if (over === 'won' || save.bay || purse() < BAY) return;
-  save.bay = 1; save.spent += BAY; $('dAids').close(); setup();
+  save.bay = 1; save.spent += BAY; touch(); $('dAids').close(); setup();
   beep(440, .12); beep(660, .18, 'triangle', .12, 660, .12); say('Máš jedno stání navíc.', 2200); wake();
 }
 function mix() {
@@ -243,7 +243,7 @@ function mix() {
   const m = E.shuffle(now, E.replay(now, save.moves));
   if (!m) { $('aidP').textContent = 'Zamíchání by teď nepomohlo, tak ti hvězdičky zůstaly. Zkus stání navíc nebo vrať tah.'; return; }
   const old = cars.map(c => ({ x: c.x, y: c.y, a: c.a, t: 0 }));
-  save.moves.push(m); save.spent += MIX; $('dAids').close(); setup();
+  save.moves.push(m); save.spent += MIX; touch(); $('dAids').close(); setup();
   for (const c of cars) if (c.state === 'park') { c.from = old[c.id]; c.from.a = c.a + Math.atan2(Math.sin(c.from.a - c.a), Math.cos(c.from.a - c.a)); }
   beep(240, .4, 'sawtooth', .04, 520); say('Vozidla stojí jinak a level jde dohrát.', 2200); wake();
 }
@@ -348,6 +348,8 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z'
 $('kinds').innerHTML = E.TYPES.map(t => `<div><canvas width="330" height="102"></canvas><span>${t.name}</span><b>${t.cap} ${t.cap < 5 ? 'místa' : 'míst'}</b></div>`).join('');
 const kinds = () => E.TYPES.forEach((t, i) => { const k = $('kinds').children[i].firstChild.getContext('2d'); k.setTransform(3, 0, 0, 3, 0, 0); k.clearRect(0, 0, 110, 34); drawCar(k, i, i % 4, 54, 16, 0, 27); });
 /* ---------- účet ---------- */
+// Čas poslední změny rozehrané hry. Na dalším zařízení se pokračuje v té novější.
+function touch() { save.at = Math.max(Date.now(), (save.at || 0) + 1); keep(); Account.later(); }
 // Zaplacené zamíchání jde ještě vrátit, dokud level neskončí. Do té doby se jeho cena k účtu neposílá.
 const held = () => over === 'won' ? 0 : save.moves.filter(Array.isArray).length * MIX;
 const stash = uid => `${SAVE}:${uid}`; // postup jiného účtu, který hrál ve stejném prohlížeči
@@ -357,11 +359,27 @@ const game = {
     LEVELS.forEach((_, i) => { const n = Math.max(best(i), +p.stars[i] || 0); if (!n) return; save.stars[i] = n; if (!save.done.includes(i)) save.done.push(i); });
     save.extra = Math.max(save.extra, p.extra); save.spent = Math.max(save.spent - held(), p.spent) + held(); keep(); buttons();
   },
+  // Rozehraná hra. Po výhře se ukládá začátek dalšího levelu.
+  current() {
+    const won = over === 'won', { level, moves, undos, bay } = save;
+    return { at: save.at || 0, game: JSON.stringify(won ? { level: Math.min(level + 1, LEVELS.length - 1), moves: [], undos: 0, bay: 0 } : { level, moves, undos, bay }) };
+  },
+  resume(r) {
+    let n; try { n = JSON.parse(r.game); } catch { return; }
+    if (!LEVELS[n.level] || !Array.isArray(n.moves)) return; // hra z novější verze, kterou tahle nezná
+    const l = E.load(LEVELS[n.level]); l.slots += n.bay ? 1 : 0;
+    const moves = E.replay(l, n.moves) ? n.moves : [], same = over !== 'won' && n.level === save.level && JSON.stringify(moves) === JSON.stringify(save.moves) && !!n.bay === !!save.bay;
+    const paid = save.spent - held();
+    Object.assign(save, { level: n.level, moves, undos: +n.undos || 0, bay: n.bay ? 1 : 0, at: r.at });
+    if (same) { keep(); return; }
+    over = ''; save.spent = paid + held(); known = new Set(); setup(); wake(); say('Pokračuješ tam, kde to na jiném zařízení skončilo.', 2600);
+  },
   own(uid) { // postup bez účtu si vezme první přihlášený, postup jiného účtu se odloží stranou
+    if (!save.owner) save.at = 0; // hra uložená u účtu má přednost před tou bez přihlášení
     if (save.owner && save.owner !== uid) {
       let mine = null;
       try { localStorage.setItem(stash(save.owner), JSON.stringify(save)); mine = JSON.parse(localStorage.getItem(stash(uid))); localStorage.removeItem(stash(uid)); } catch {}
-      save = { level: 0, moves: [], undos: 0, bay: 0, extra: 0, spent: 0, done: [], stars: {}, ...mine, owner: uid, online: true, seen: true, mute: save.mute };
+      save = { level: 0, moves: [], undos: 0, bay: 0, extra: 0, spent: 0, done: [], stars: {}, at: 0, ...mine, owner: uid, online: true, seen: true, mute: save.mute };
       known = new Set(); setup(); wake();
     }
     save.owner = uid; keep();
