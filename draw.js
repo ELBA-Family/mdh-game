@@ -4,7 +4,9 @@ const COL = [
   { name: 'modrá', acc: 'modré', base: '#2b7bf3', dark: '#1a4cb0', light: '#72b1ff' },
   { name: 'žlutá', acc: 'žluté', base: '#ffc31f', dark: '#d18a00', light: '#ffe37a' },
   { name: 'zelená', acc: 'zelené', base: '#17a567', dark: '#0b6e4b', light: '#5fd69a' },
+  { name: 'neznámá', base: '#eceefa', dark: '#a9adcb', light: '#ffffff' }, // vozidlo s otazníkem
 ];
+const HIDE = 4;
 const BODY = [[1.6, .72], [1.9, .78], [2.7, .82], [2.86, .82], [3.86, .84]]; // délka a šířka v polích
 const W = 400, H = 732, LANE = 142, BAY0 = 164, BAY1 = 284, LOT = { x: 46, y: 332, w: 308, h: 352 };
 const ROAD = { l: 23, r: 377, t: 308, b: 707 };
@@ -42,7 +44,7 @@ function drawCar(g, t, c, x, y, a, u, o = {}) {
   if (t === 1) { g.fillStyle = k.dark; for (const e of [-1, 1]) { rr(g, r0 + u * .04, e * (b - u * .16) - u * .025, r1 - r0 - u * .08, u * .05, u * .02); g.fill(); } }
   g.fillStyle = '#fff6c9'; for (const e of [-1, 1]) { rr(g, l - u * .07, e * b * .68 - u * .08, u * .07, u * .16, u * .03); g.fill(); }
   g.fillStyle = '#ff9b8f'; for (const e of [-1, 1]) { rr(g, -l, e * b * .68 - u * .07, u * .05, u * .14, u * .02); g.fill(); }
-  const ink = c === 2 ? '#3a2500' : '#fff', mid = (r0 + r1) / 2;
+  const ink = c === HIDE ? '#23264a' : c === 2 ? '#3a2500' : '#fff', mid = (r0 + r1) / 2;
   if (o.fill !== undefined) { // sedadla na střeše se postupně plní
     const cap = Engine.TYPES[t].cap, rows = cap / 2, s = Math.min((r1 - r0) / rows, u * .7), q = Math.min(s * .4, u * .17);
     for (let i = 0; i < cap; i++) {
@@ -56,8 +58,19 @@ function drawCar(g, t, c, x, y, a, u, o = {}) {
     g.beginPath(); g.moveTo(ax - s * .55, -s); g.lineTo(ax + s * .45, 0); g.lineTo(ax - s * .55, s); g.stroke();
     const nx = flat ? (r0 + ax - s) / 2 : r0 + u * .27;
     g.translate(nx, 0); g.rotate(-a); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `900 ${u * (flat ? .52 : .42)}px Overpass,"Trebuchet MS",sans-serif`; g.fillText(Engine.TYPES[t].cap, 0, u * .045);
+    g.font = `900 ${u * (flat ? .52 : .42)}px Overpass,"Trebuchet MS",sans-serif`; g.fillText(c === HIDE ? '?' : Engine.TYPES[t].cap, 0, u * .045);
   }
+  g.restore();
+}
+
+function drawCone(g, x, y, u, n) { // n: po kolika dalších vozidlech zmizí
+  g.save(); g.translate(x, y); g.scale(u, u);
+  g.fillStyle = 'rgba(28,24,58,.34)'; g.beginPath(); g.ellipse(.08, .3, .38, .14, 0, 0, 7); g.fill();
+  g.fillStyle = '#c2410c'; rr(g, -.34, .17, .68, .17, .06); g.fill();
+  const side = (y0, y1, c) => { const w = y => .05 + (y + .4) * .33; g.fillStyle = c; g.beginPath(); g.moveTo(-w(y0), y0); g.lineTo(w(y0), y0); g.lineTo(w(y1), y1); g.lineTo(-w(y1), y1); g.fill(); };
+  side(-.42, .22, '#ff7a1a'); side(-.3, -.2, '#fff');
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, .06, .25, 0, 7); g.fill();
+  g.fillStyle = '#23264a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 .4px Overpass,"Trebuchet MS",sans-serif'; if (n) g.fillText(n, 0, .095);
   g.restore();
 }
 
